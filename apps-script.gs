@@ -3,7 +3,7 @@
 // Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
 // Paste the /exec link into the app: Settings > Google Sheets backup.
 // shortcut: the secret /exec link is the only access control; fine for personal stock data, add a key check if you share the sheet.
-const COLS = ['id','brand','model','colour','sizeEU','sizeUS','sku','ean','boxed','cond','buy','list','listedOn','status','loc','platform','buyer','soldPrice','payout','img','notes','soldAt','updatedAt'];
+const COLS = ['id','brand','model','colour','sizeEU','sizeUS','sku','ean','boxed','cond','buy','list','listedOn','status','loc','platform','buyer','soldPrice','payout','img','sxAsk','sxBid','notes','soldAt','updatedAt','sxAt'];
 const CHUNK = 40000; // a cell holds at most 50,000 characters
 
 function doGet() {
