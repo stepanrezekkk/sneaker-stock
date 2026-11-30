@@ -95,6 +95,7 @@ button.tile{border:1px dashed var(--line2);background:none;height:auto;justify-c
 .info{font-size:13px;color:var(--fg2);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:500;color:var(--fg2)}.st:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .st-Sold{color:var(--neg)}.st-Packed{color:var(--amber)}.st-Listed{color:var(--blue)}.st-Shipped,.st-Returned{color:var(--mut)}
+.flag{font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:4px;background:var(--amber);color:var(--card)}
 .tag{font-size:12px;border:1px solid var(--line2);border-radius:4px;padding:1px 6px;color:var(--fg2)}
 .soldline{font-size:13px;color:var(--fg2);margin-top:6px}.soldline b{font-weight:500;color:var(--fg)}
 .where{display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-decoration:none}.where small{font-size:12px;color:var(--mut)}
@@ -202,7 +203,7 @@ const tags=p=>(p.listedOn||[]).map(c=>`<span class="tag">${esc(c)}</span>`).join
 const soldLine=p=>SOLD.includes(p.status)?`<div class="soldline">Sold for <b>${money(p.soldPrice)}</b> · payout <b>${money(p.payout)}</b>${p.buyer?' · '+esc(p.buyer):''}${p.platform?' · '+esc(p.platform):''} · ${day(p.soldAt)}</div>`:'';
 function card(p,noWhere){return`<div class="card">${thumb(p)}
   <div style="min-width:0"><a class="t" href="#p=${p.id}">${name(p)||'Unnamed pair'}</a><div class="size">EU ${esc(p.sizeEU)||'?'} ${p.sizeUS?`<small>US ${esc(p.sizeUS)}</small>`:''}</div>
-  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span>No box</span>'}${p.cond==='Used'?'<span>Used</span>':''}${tags(p)}</div>${soldLine(p)}</div>
+  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${tags(p)}</div>${soldLine(p)}</div>
   ${noWhere?'':where(p.loc)}
   <div class="acts">${ACTIVE.includes(p.status)?`<button class="sm primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="sm primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="sm" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}<button class="sm quiet" onclick="go('p=${p.id}')">Details</button></div></div>`}
 function go(h){if(location.hash.slice(1)===h)render();else location.hash=h}
@@ -380,7 +381,7 @@ function editView(id,q){const p=P(id);if(!p)return app.innerHTML='<p>Not found</
 function pairView(id){const p=P(id);if(!p)return app.innerHTML='<p>Not found</p>';
   app.innerHTML=`<div class="pairtop">${thumb(p,'big')}<div><div class="info" style="margin:0 0 8px"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span>${tags(p)}</div>
   <h1>${name(p)||'Unnamed pair'}</h1><div class="size">EU ${esc(p.sizeEU)} ${p.sizeUS?'<small>US '+esc(p.sizeUS)+'</small>':''}</div>
-  <div class="info" style="margin-top:8px"><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span>No box</span>'}${p.cond==='Used'?'<span>Used</span>':''}${p.ean?`<span class="meta">${esc(p.ean)}</span>`:''}</div>
+  <div class="info" style="margin-top:8px"><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${p.ean?`<span class="meta">${esc(p.ean)}</span>`:''}</div>
   <div style="margin-top:24px;display:flex;align-items:center;gap:16px"><div><div class="muted" style="font-size:12px;margin-bottom:6px">${p.loc&&L(p.loc)?Z(L(p.loc).zone).name:'Location'}</div>${p.loc&&L(p.loc)?`<a href="#loc=${p.loc}" style="text-decoration:none">${bin(p.loc,'xl')}</a>`:bin(p.loc,'lg')}</div></div>
   ${isFar(p.loc)?'<div class="note warn">Storage room. Lift the front boxes out to reach it</div>':''}${soldLine(p)}
   <div class="row" style="margin-top:24px">${ACTIVE.includes(p.status)?`<button class="lg primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="lg primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="lg" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}${!p.model&&p.sku?`<button class="lg" onclick="go('edit=${p.id}?lookup=1')">${I('search')}Fill in from StockX</button>`:''}<button class="lg quiet" onclick="go('edit=${p.id}')">Edit details</button></div></div></div>
