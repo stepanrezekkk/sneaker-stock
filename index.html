@@ -35,6 +35,7 @@ label.check{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{height:40px;min-width:52px;padding:0 12px;border-radius:8px;font-weight:500}.chip.size{font-family:var(--mono);font-size:14px}
 .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.pick{display:flex;width:100%;height:auto;justify-content:flex-start;gap:12px;padding:8px;margin-top:6px;text-align:left;white-space:normal;font-weight:400}.pick b{font-weight:500}
 /* shell */
 header.top{position:sticky;top:0;z-index:20;height:64px;display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{width:216px;font-weight:600;font-size:16px;text-decoration:none;display:flex;align-items:center;gap:10px}
@@ -159,10 +160,10 @@ const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped',
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
 const CHANNELS=['StockX','Alias','Vinted','FB/Discord deal'];
-const MORE=[['brand','Brand'],['colour','Colourway'],['sizeUS','Size US'],['cond','Condition'],['buy','Purchase price'],['list','List price']];
+const MORE=[['brand','Brand'],['colour','Colourway'],['sizeUS','Size US'],['buy','Purchase price'],['list','List price']];
 const COLS=['id','brand','model','colour','sizeEU','sizeUS','sku','ean','boxed','cond','buy','list','listedOn','status','loc','platform','buyer','soldPrice','payout','img','notes','soldAt','updatedAt'];
 const SOLD=['Sold','Packed','Shipped'];
-const COPY=['brand','model','colour','sku','cond','buy','list','img'];
+const COPY=['brand','model','colour','sku','buy','list','img'];
 const SIZES=['36','37.5','38','38.5','39','40','40.5','41','42','42.5','43','44','44.5','45','45.5','46','47','47.5','48.5'];
 const NAV=[['map','#','grid','Storage'],['log','#log','plus','Log pairs'],['pick','#pick','box','Pick list'],['sales','#sales','receipt','Sales'],['stats','#stats','chart','Portfolio'],['settings','#settings','sliders','Settings']];
 const CODE=/^[A-Z0-9-]+$/;
@@ -201,7 +202,7 @@ const tags=p=>(p.listedOn||[]).map(c=>`<span class="tag">${esc(c)}</span>`).join
 const soldLine=p=>SOLD.includes(p.status)?`<div class="soldline">Sold for <b>${money(p.soldPrice)}</b> · payout <b>${money(p.payout)}</b>${p.buyer?' · '+esc(p.buyer):''}${p.platform?' · '+esc(p.platform):''} · ${day(p.soldAt)}</div>`:'';
 function card(p,noWhere){return`<div class="card">${thumb(p)}
   <div style="min-width:0"><a class="t" href="#p=${p.id}">${name(p)||'Unnamed pair'}</a><div class="size">EU ${esc(p.sizeEU)||'?'} ${p.sizeUS?`<small>US ${esc(p.sizeUS)}</small>`:''}</div>
-  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${tags(p)}</div>${soldLine(p)}</div>
+  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span>No box</span>'}${p.cond==='Used'?'<span>Used</span>':''}${tags(p)}</div>${soldLine(p)}</div>
   ${noWhere?'':where(p.loc)}
   <div class="acts">${ACTIVE.includes(p.status)?`<button class="sm primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="sm primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="sm" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}<button class="sm quiet" onclick="go('p=${p.id}')">Details</button></div></div>`}
 function go(h){if(location.hash.slice(1)===h)render();else location.hash=h}
@@ -233,6 +234,30 @@ function scanInto(code){scan(t=>{const r=resolve(t);
   if(r.byId)return moveTo(r.byId.id,code);
   stopScan();go(`log?loc=${code}&`+(r.freshId?'id='+r.freshId:'ean='+encodeURIComponent(t)))},`Scanning into ${code}. Pairs already logged move here, new ones open the log form`,true)}
 function scanMove(id){scan(t=>{const r=resolve(t);r.loc?moveTo(id,r.loc):toast('Not a box QR: '+t)},'Scan the QR on the new box')}
+// ---------- StockX lookup by SKU (KicksDB) ----------
+const kKey=()=>localStorage.getItem('kicksKey')||'';
+const normSku=s=>String(s||'').toUpperCase().replace(/[\s-]/g,'');
+const splitTitle=x=>{const m=x.model&&x.title.startsWith(x.model);return{model:x.model||x.title,colour:m?x.title.slice(x.model.length).trim():''}};
+// Exact SKU match first, then SKUs that start with what was typed (FV4440 → FV4440-100), then whatever StockX ranked first
+function matchSku(list,q){const n=normSku(q),ex=list.filter(x=>normSku(x.sku)===n);if(ex.length)return{exact:ex};const pre=list.filter(x=>normSku(x.sku).startsWith(n));return{choices:pre.length?pre:list}}
+let lookupList=[];
+async function lookupSku(){const e=$('#f').elements,q=e.sku.value.trim().toUpperCase(),h=$('#hint');
+  if(!q)return toast('Enter the SKU first');
+  if(!kKey()){h.innerHTML='<div class="note">Add your KicksDB key in <a href="#settings">Settings</a> to look up models by SKU</div>';return}
+  let list=db.skuCache?.[q];
+  if(!list){h.innerHTML=`<div class="note">Looking up ${esc(q)} on StockX</div>`;
+    try{const r=await fetch('https://api.kicks.dev/v3/stockx/products?'+new URLSearchParams({query:q}),{headers:{Authorization:'Bearer '+kKey()}});
+      if(r.status===401)throw'KicksDB did not accept the key. Check it in Settings';if(r.status===429)throw'Lookup limit reached for now. Type the model';if(!r.ok)throw`Lookup failed (${r.status}). Type the model`;
+      list=((await r.json()).data||[]).slice(0,6).map(x=>({title:String(x.title||''),brand:String(x.brand||''),model:String(x.model||''),sku:String(x.sku||'').toUpperCase(),img:okUrl(x.image)}));
+      (db.skuCache||={})[q]=list;save()} // cached, so each SKU costs one lookup ever
+    catch(err){h.innerHTML=`<div class="note">${esc(typeof err==='string'?err:'Lookup failed. Check the connection or type the model')}</div>`;return}}
+  if(!list.length)return h.innerHTML=`<div class="note">Nothing on StockX for ${esc(q)}. Type the model</div>`;
+  const m=matchSku(list,q);if(m.exact?.length===1)return applyProduct(m.exact[0]);
+  lookupList=m.exact||m.choices;
+  h.innerHTML=`<div class="note" style="display:block"><div style="margin-bottom:8px">Which one is it?</div>${lookupList.map((x,i)=>`<button type="button" class="pick" onclick="applyProduct(lookupList[${i}])"><span class="ph" style="width:48px;height:48px">${x.img?`<img src="${esc(x.img)}" alt="" referrerpolicy="no-referrer">`:''}</span><span><b>${esc(x.title)}</b><br><span class="meta">${esc(x.sku)}</span></span></button>`).join('')}</div>`}
+function applyProduct(x){const e=$('#f').elements,t=splitTitle(x);
+  e.brand.value=x.brand;e.model.value=t.model;e.colour.value=t.colour;if(x.sku)e.sku.value=x.sku;if(x.img)e.img.value=x.img;showImg();
+  $('#hint').innerHTML=`<div class="note">Filled in from StockX: ${esc(x.title)}</div>`}
 function findPhoto(q){if(!q.trim())return toast('Enter the SKU or model first');window.open('https://stockx.com/search?s='+encodeURIComponent(q.trim()),'_blank','noopener')}
 
 // ---------- actions ----------
@@ -240,6 +265,7 @@ function moveTo(id,code){const p=P(id);p.loc=code;touch(p);save();toast(`${id} m
 function setStatus(id,s){const p=P(id);if(s==='Sold'&&!SOLD.includes(p.status))return sellDialog(id);
   p.status=s;if(ACTIVE.includes(s))p.soldAt='';if(s==='Packed')p.loc='SHIP';
   touch(p);save();toast(`${p.id} marked ${s.toLowerCase()}`);render()}
+function setField(id,k,v){const p=P(id);p[k]=v;touch(p);save();render()}
 function toggleList(id,c){const p=P(id),l=new Set(p.listedOn||[]);l.has(c)?l.delete(c):l.add(c);p.listedOn=[...l];
   if(p.status==='In stock'&&l.size)p.status='Listed';if(p.status==='Listed'&&!l.size)p.status='In stock';touch(p);save();render()}
 const pickOne=b=>b.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));
@@ -255,7 +281,7 @@ function confirmSale(id,today){const p=P(id),price=$('#sp').value.trim(),d=$('#s
     soldAt:!d||d===today?Date.now():new Date(d+'T12:00').getTime()});
   const delist=(p.listedOn||[]).filter(c=>c!==p.platform);
   touch(p);save();$('#modal').hidden=true;toast(`Sold. It is in ${p.loc||'no box'}`+(delist.length?`. Take down the ${delist.join(', ')} listing`:''));render()}
-function collect(id){const f=$('#f'),d=Object.fromEntries(new FormData(f));d.boxed=f.elements.boxed.checked;
+function collect(id){const f=$('#f'),d=Object.fromEntries(new FormData(f));d.boxed=!f.elements.nobox.checked;d.cond=f.elements.used.checked?'Used':'New';delete d.nobox;delete d.used;
   for(const k in d)if(typeof d[k]==='string')d[k]=d[k].trim();
   if(d.sku)d.sku=d.sku.toUpperCase();
   if(d.img&&!okUrl(d.img)){toast('Image link must start with https://');return null}
@@ -270,7 +296,7 @@ function logSave(){const p=collect('');if(!p)return;localStorage.setItem('logBox
   history.replaceState(null,'','#log');render();$('#f').elements.ean.focus()}
 function editSave(id){const p=collect(id);if(p){toast('Saved');go('p='+id)}}
 function delPair(id){if(confirm('Delete '+id+' permanently?')){db.pairs=db.pairs.filter(p=>p.id!==id);save();go('')}}
-function sameAsLast(){const l=[...db.pairs].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0],e=$('#f').elements;if(!l)return;for(const k of COPY)e[k].value=l[k]??'';e.boxed.checked=!!l.boxed;showImg();e.sizeEU.focus()}
+function sameAsLast(){const l=[...db.pairs].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0],e=$('#f').elements;if(!l)return;for(const k of COPY)e[k].value=l[k]??'';e.nobox.checked=!l.boxed;e.used.checked=l.cond==='Used';showImg();e.sizeEU.focus()}
 function markSize(){const v=$('#f').elements.sizeEU.value;document.querySelectorAll('#f .chip.size').forEach(b=>b.classList.toggle('on',b.textContent===v))}
 function pickSize(s){$('#f').elements.sizeEU.value=s;markSize()}
 function showImg(){const u=okUrl($('#f').elements.img.value.trim()),v=$('#imgv');v.hidden=!u;if(u)v.src=u}
@@ -278,8 +304,8 @@ function showImg(){const u=okUrl($('#f').elements.img.value.trim()),v=$('#imgv')
 function codeEntered(t){t=String(t).trim();if(!t)return;const e=$('#f').elements,r=resolve(t),h=$('#hint');
   if(r.loc){e.loc.value=r.loc;e.ean.value='';localStorage.setItem('logBox',r.loc);h.innerHTML=`<div class="note">Box set to ${bin(r.loc)}</div>`;return}
   if(r.byId){const p=r.byId;e.ean.value='';h.innerHTML=`<div class="note">${p.id} is already logged: ${name(p)}, EU ${esc(p.sizeEU)}, in ${bin(p.loc)} <button type="button" class="sm" onclick="moveTo('${p.id}',$('#f').elements.loc.value)">Move it to this box</button></div>`;return}
-  if(r.freshId){draft.id=r.freshId;e.ean.value='';e.boxed.checked=false;h.innerHTML=`<div class="note">New bag label <span class="meta">${r.freshId}</span>. Fill in the pair below</div>`;e.sku.focus();return}
-  e.ean.value=t;e.boxed.checked=true;const tw=db.pairs.filter(x=>x.ean&&z(x.ean)===z(t));
+  if(r.freshId){draft.id=r.freshId;e.ean.value='';e.nobox.checked=true;h.innerHTML=`<div class="note">New bag label <span class="meta">${r.freshId}</span>. Fill in the pair below</div>`;e.sku.focus();return}
+  e.ean.value=t;e.nobox.checked=false;const tw=db.pairs.filter(x=>x.ean&&z(x.ean)===z(t));
   if(tw.length){for(const k of[...COPY,'sizeEU','sizeUS'])e[k].value=tw[0][k]??'';markSize();showImg();
     h.innerHTML=`<div class="note">Known barcode: ${name(tw[0])}, EU ${esc(tw[0].sizeEU)}. You already have ${tw.length}, in ${tw.map(x=>bin(x.loc)).join(' ')}. Saving adds one more</div>`}
   else{h.innerHTML='';e.sku.focus()}}
@@ -321,15 +347,15 @@ function findView(){const terms=search.toLowerCase().split(/\s+/).filter(Boolean
   app.innerHTML=`<div class="head"><div><h1>${terms.length?`${hits.length} match${hits.length===1?'':'es'}`:'Recently changed'}</h1>${terms.length?`<p class="sub">for “${esc(search.trim())}”</p>`:''}</div><label class="check" style="margin:0"><input type="checkbox" ${showShipped?'checked':''} onchange="showShipped=this.checked;render()">Include shipped</label></div>
   ${r.loc?`<div class="note">That is box <a href="#loc=${r.loc}">${bin(r.loc)}</a></div>`:''}
   <div class="list">${hits.slice(0,100).map(p=>card(p)).join('')||'<p class="muted">Nothing found. Try the SKU, words from the model or a size, like dunk 42</p>'}</div>`}
-const datalists=()=>['brand','model','colour','cond'].map(k=>`<datalist id="dl-${k}">${[...new Set(db.pairs.map(x=>x[k]).filter(Boolean).concat(k==='cond'?['New','New, damaged box','Used']:[]))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('');
+const datalists=()=>['brand','model','colour'].map(k=>`<datalist id="dl-${k}">${[...new Set(db.pairs.map(x=>x[k]).filter(Boolean).concat(k==='cond'?['New','New, damaged box','Used']:[]))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('');
 function pairForm(p,log){return`<form id="f" class="panel" onsubmit="return false">
   <label>Box</label><select name="loc">${locOpts(p.loc)}</select>
   <label>Barcode on the box, or bag label</label><div class="row"><input name="ean" value="${esc(p.ean)}" placeholder="Scan or type, then Enter" autocomplete="off"><button type="button" onclick="scan(codeEntered,'Scan the box barcode or bag label')" style="height:44px">${I('camera')}Scan</button></div>
   <div id="hint"></div>
-  <div class="grid2"><div><label>SKU</label><input name="sku" value="${esc(p.sku)}" autocomplete="off" placeholder="DD1391-100"></div><div><label>Model</label><input name="model" value="${esc(p.model)}" list="dl-model" placeholder="Dunk Low Retro"></div></div>
+  <div class="grid2"><div><label>SKU</label><div class="row" style="flex-wrap:nowrap"><input name="sku" value="${esc(p.sku)}" autocomplete="off" placeholder="DD1391-100"><button type="button" style="height:44px" onclick="lookupSku()">${I('search')}Look up</button></div></div><div><label>Model</label><input name="model" value="${esc(p.model)}" list="dl-model" placeholder="Dunk Low Retro"></div></div>
   <label>Size EU</label><div class="chips">${SIZES.map(s=>`<button type="button" class="chip size${s==p.sizeEU?' on':''}" onclick="pickSize('${s}')">${s}</button>`).join('')}</div>
   <input name="sizeEU" value="${esc(p.sizeEU)}" placeholder="Other size" inputmode="decimal" style="max-width:160px;margin-top:8px">
-  <label class="check"><input type="checkbox" name="boxed" ${p.boxed?'checked':''}>In original box</label>
+  <div class="row" style="gap:32px"><label class="check"><input type="checkbox" name="nobox" ${p.boxed?'':'checked'}>No box</label><label class="check"><input type="checkbox" name="used" ${p.cond==='Used'?'checked':''}>Used</label></div>
   <label>Listed on</label><div class="chips" id="lo">${CHANNELS.map(c=>`<button type="button" class="chip${(p.listedOn||[]).includes(c)?' on':''}" data-ch="${c}" onclick="this.classList.toggle('on')">${c}</button>`).join('')}</div>
   <label>Image link</label><div class="row"><input name="img" value="${esc(p.img)}" placeholder="https://images.stockx.com/…" autocomplete="off"><button type="button" style="height:44px" onclick="findPhoto($('#f').elements.sku.value||$('#f').elements.model.value)">${I('ext')}Find on StockX</button></div>
   <img id="imgv" alt="" referrerpolicy="no-referrer" style="max-width:200px;margin-top:12px;border-radius:10px;background:#f4f4f5" hidden>
@@ -338,7 +364,8 @@ function pairForm(p,log){return`<form id="f" class="panel" onsubmit="return fals
   <label>Notes</label><input name="notes" value="${esc(p.notes)}"><label>Own photo</label><input type="file" accept="image/*" capture="environment" id="ph"><img id="phv" style="max-width:140px;border-radius:10px;margin-top:8px" ${p.photo?`src="${p.photo}"`:'hidden'}></details></form>${datalists()}`}
 function wireForm(log){const e=$('#f').elements;e.sizeEU.oninput=markSize;e.img.oninput=showImg;showImg();
   if(log){e.ean.onchange=()=>codeEntered(e.ean.value);e.loc.onchange=()=>localStorage.setItem('logBox',e.loc.value)}
-  e.sku.onchange=()=>{const t=db.pairs.find(x=>x.sku&&x.sku.toUpperCase()===e.sku.value.trim().toUpperCase());if(t){for(const k of['brand','model','colour','img'])if(!e[k].value)e[k].value=t[k]||'';showImg()}};
+  e.sku.onchange=()=>{const t=db.pairs.find(x=>x.sku&&x.sku.toUpperCase()===e.sku.value.trim().toUpperCase());if(t){for(const k of['brand','model','colour','img'])if(!e[k].value)e[k].value=t[k]||'';showImg()}
+    else if(!e.model.value&&kKey())lookupSku()}; // only spend a lookup on SKUs we have never logged
   $('#ph').onchange=ev=>{const file=ev.target.files[0];if(!file)return;const img=new Image();img.onload=()=>{const s=Math.min(1,160/Math.max(img.width,img.height)),c=document.createElement('canvas');
     c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);draft.photo=c.toDataURL('image/jpeg',.6);$('#phv').src=draft.photo;$('#phv').hidden=false;URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file)}}
 function logView(q){const box=q.get('loc')||localStorage.getItem('logBox')||'';draft={id:'',photo:null};
@@ -353,14 +380,15 @@ function editView(id){const p=P(id);if(!p)return app.innerHTML='<p>Not found</p>
 function pairView(id){const p=P(id);if(!p)return app.innerHTML='<p>Not found</p>';
   app.innerHTML=`<div class="pairtop">${thumb(p,'big')}<div><div class="info" style="margin:0 0 8px"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span>${tags(p)}</div>
   <h1>${name(p)||'Unnamed pair'}</h1><div class="size">EU ${esc(p.sizeEU)} ${p.sizeUS?'<small>US '+esc(p.sizeUS)+'</small>':''}</div>
-  <div class="info" style="margin-top:8px"><span>${esc(p.sku)}</span><span class="meta">${p.id}</span><span>${p.boxed?'Original box':'In a bag'}</span>${p.ean?`<span class="meta">${esc(p.ean)}</span>`:''}</div>
+  <div class="info" style="margin-top:8px"><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span>No box</span>'}${p.cond==='Used'?'<span>Used</span>':''}${p.ean?`<span class="meta">${esc(p.ean)}</span>`:''}</div>
   <div style="margin-top:24px;display:flex;align-items:center;gap:16px"><div><div class="muted" style="font-size:12px;margin-bottom:6px">${p.loc&&L(p.loc)?Z(L(p.loc).zone).name:'Location'}</div>${p.loc&&L(p.loc)?`<a href="#loc=${p.loc}" style="text-decoration:none">${bin(p.loc,'xl')}</a>`:bin(p.loc,'lg')}</div></div>
   ${isFar(p.loc)?'<div class="note warn">Storage room. Lift the front boxes out to reach it</div>':''}${soldLine(p)}
   <div class="row" style="margin-top:24px">${ACTIVE.includes(p.status)?`<button class="lg primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="lg primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="lg" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}<button class="lg quiet" onclick="go('edit=${p.id}')">Edit details</button></div></div></div>
   <div class="panel"><label>Listed on</label><div class="chips">${CHANNELS.map(c=>`<button class="chip${(p.listedOn||[]).includes(c)?' on':''}" onclick="toggleList('${p.id}','${c}')">${c}</button>`).join('')}</div>
+  <div class="row" style="gap:32px"><label class="check"><input type="checkbox" ${p.boxed?'':'checked'} onchange="setField('${p.id}','boxed',!this.checked)">No box</label><label class="check"><input type="checkbox" ${p.cond==='Used'?'checked':''} onchange="setField('${p.id}','cond',this.checked?'Used':'New')">Used</label></div>
   <label>Move to box</label><div class="row"><select id="mv">${locOpts(p.loc)}</select><button style="height:44px" onclick="scanMove('${p.id}')">${I('scan')}Scan box QR</button></div>
   <label>Status</label><div class="chips">${STATUSES.map(s=>`<button class="chip${s===p.status?' on':''}" onclick="setStatus('${p.id}','${s}')">${s}</button>`).join('')}</div>
-  <div class="info" style="margin-top:20px">${[p.cond,p.buy&&'Bought for '+money(p.buy),p.list&&'List price '+money(p.list)].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('')}${p.notes?`<span>${esc(p.notes)}</span>`:''}</div>
+  <div class="info" style="margin-top:20px">${[p.buy&&'Bought for '+money(p.buy),p.list&&'List price '+money(p.list)].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('')}${p.notes?`<span>${esc(p.notes)}</span>`:''}</div>
   <div class="row" style="margin-top:16px"><button class="sm quiet" onclick="printLabels([pairLabel(P('${p.id}'))])">${I('printer')}Bag label</button></div></div>`;
   $('#mv').onchange=e=>moveTo(p.id,e.target.value)}
 const zoneRank=p=>p.status==='Packed'?9:ZONES.findIndex(x=>x.id===L(p.loc)?.zone);
@@ -393,6 +421,8 @@ function stats(){const act=db.pairs.filter(p=>ACTIVE.includes(p.status)),sold=db
 function settings(){app.innerHTML=`<div class="head"><h1>Settings</h1></div>
   <div class="panel"><h2 style="margin-top:20px">Labels</h2><div class="row"><button onclick="printLabels(db.locs.map(l=>locLabel(l.code)),3)">${I('printer')}QR labels for all boxes</button><button onclick="printSheets(db.locs.filter(l=>l.zone!=='ship').map(l=>l.code))">${I('printer')}Contents sheets for all boxes</button></div>
   <label>Blank bag labels for pairs without a box</label><div class="row"><input id="nb" type="number" value="40" style="max-width:120px"><button onclick="blankLabels(+$('#nb').value)">${I('printer')}Print</button></div></div>
+  <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">StockX lookup</h2><p class="fg2" style="margin:0">Fills in brand, model, colourway and photo from the SKU. Uses a free KicksDB key from kicks.dev, 1,000 lookups a month. Each SKU is looked up once</p>
+  <label>KicksDB API key</label><div class="row"><input id="kk" type="password" autocomplete="off" value="${esc(kKey())}" placeholder="KICKS-…"><button class="primary" style="height:44px" onclick="localStorage.setItem('kicksKey',$('#kk').value.trim());toast('Key saved on this device')">Save key</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Google Sheets backup</h2><label>Apps Script web app link</label><div class="row"><input id="su" value="${esc(localStorage.getItem('syncUrl')||'')}" placeholder="https://script.google.com/macros/s/…/exec"><button class="primary" style="height:44px" onclick="localStorage.setItem('syncUrl',$('#su').value.trim());pull()">Save and sync</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Export and import</h2><div class="row"><button onclick="download('sneakers.csv','\\ufeff'+toCSV(db.pairs),'text/csv')">Export CSV</button><button onclick="download('sneakers-backup.json',JSON.stringify(db),'application/json')">Backup JSON</button></div>
   <label>Import CSV</label><input type="file" accept=".csv,text/csv" onchange="importCSV(this.files[0])"><p class="meta" style="margin:8px 0 0;line-height:1.6">Columns: ${COLS.join(', ')}. Rows with an existing id are updated</p>
@@ -457,6 +487,9 @@ function selfTest(){const keep=db,fails=[],ok=(c,m)=>c||fails.push(m);db=seed();
   ok(pickOrder().map(p=>p.id).join()==='P0002,P0004,P0001,P0003','pick order: shelves, bed, storage room, packed');
   db.pairs[0].listedOn=['StockX','FB/Discord deal'];ok(parseCSV(toCSV(db.pairs))[1][COLS.indexOf('listedOn')]==='StockX|FB/Discord deal','listedOn csv');
   ok(profit([{payout:'150',buy:'100'},{soldPrice:'80',buy:'90'}])==='40','profit uses payout, falls back to price');
+  ok(splitTitle({title:'Jordan 1 Retro High OG Rare Air',model:'Jordan 1 Retro High OG'}).colour==='Rare Air','colourway from title');
+  ok(matchSku([{sku:'FV4440-100'},{sku:'FV4440-001'},{sku:'DD1391-100'}],'fv4440').choices.length===2,'partial SKU offers colourways');
+  ok(matchSku([{sku:'DD1391-100'},{sku:'DD1391-103'}],'dd1391 100').exact.length===1,'exact SKU match');
   ok(imgOf(db.pairs[0])==='https://images.stockx.com/x.jpg','image shared by SKU');ok(okUrl('javascript:alert(1)')===''&&okUrl('http://x')==='','only https images');
   ok(zoneOf('UB3')==='bed'&&zoneOf('K16')==='storage'&&zoneOf('A9')==='shelf','zones');
   db=keep;return fails}
