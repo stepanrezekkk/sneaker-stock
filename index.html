@@ -188,7 +188,7 @@ const newId=()=>'P'+String(db.nextId++).padStart(4,'0');
 function bump(id){const m=/^P(\d+)$/.exec(id);if(m&&+m[1]>=db.nextId)db.nextId=+m[1]+1}
 const locIdx=c=>{const i=db.locs.findIndex(l=>l.code===c);return i<0?999:i};
 const isFar=c=>L(c)?.zone==='storage';
-const name=p=>[p.brand,p.model,p.colour].filter(Boolean).map(esc).join(' ')||esc(p.sku); // SKU stands in until a model is added
+const name=p=>[p.brand&&p.model&&p.model.toLowerCase().startsWith(p.brand.toLowerCase())?'':p.brand,p.model,p.colour].filter(Boolean).map(esc).join(' ')||esc(p.sku); // StockX models already start with the brand // SKU stands in until a model is added
 const here=c=>db.pairs.filter(p=>p.loc===c&&p.status!=='Shipped').sort((a,b)=>(a.model+' '+a.sizeEU).localeCompare(b.model+' '+b.sizeEU,undefined,{numeric:true}));
 const locOpts=cur=>'<option value="">No box</option>'+ZONES.map(zn=>`<optgroup label="${zn.name}">${db.locs.filter(l=>l.zone===zn.id).map(l=>`<option value="${l.code}" ${l.code===cur?'selected':''}>${l.code}${l.label?' · '+esc(l.label):''}</option>`).join('')}</optgroup>`).join('');
 const bin=(c,size='')=>{const l=L(c);return c&&l?`<span class="bin ${size}" style="--z:${Z(l.zone).color}">${c}</span>`:`<span class="bin none ${size}">${c?esc(c):'No box'}</span>`};
@@ -234,7 +234,7 @@ function scanInto(code){scan(t=>{const r=resolve(t);
   if(r.byId)return moveTo(r.byId.id,code);
   stopScan();go(`log?loc=${code}&`+(r.freshId?'id='+r.freshId:'ean='+encodeURIComponent(t)))},`Scanning into ${code}. Pairs already logged move here, new ones open the log form`,true)}
 function scanMove(id){scan(t=>{const r=resolve(t);r.loc?moveTo(id,r.loc):toast('Not a box QR: '+t)},'Scan the QR on the new box')}
-// ---------- StockX lookup by SKU (KicksDB) ----------
+// ---------- StockX lookup by SKU (pckt.sh, cached StockX catalog) ----------
 const kKey=()=>localStorage.getItem('kicksKey')||'';
 const normSku=s=>String(s||'').toUpperCase().replace(/[\s-]/g,'');
 const splitTitle=x=>{const m=x.model&&x.title.startsWith(x.model);return{model:x.model||x.title,colour:m?x.title.slice(x.model.length).trim():''}};
@@ -243,12 +243,12 @@ function matchSku(list,q){const n=normSku(q),ex=list.filter(x=>normSku(x.sku)===
 let lookupList=[];
 async function lookupSku(){const e=$('#f').elements,q=e.sku.value.trim().toUpperCase(),h=$('#hint');
   if(!q)return toast('Enter the SKU first');
-  if(!kKey()){h.innerHTML='<div class="note">Add your KicksDB key in <a href="#settings">Settings</a> to look up models by SKU</div>';return}
+  if(!kKey()){h.innerHTML='<div class="note">Add your pckt.sh key in <a href="#settings">Settings</a> to look up models by SKU</div>';return}
   let list=db.skuCache?.[q];
   if(!list){h.innerHTML=`<div class="note">Looking up ${esc(q)} on StockX</div>`;
-    try{const r=await fetch('https://api.kicks.dev/v3/stockx/products?'+new URLSearchParams({query:q}),{headers:{Authorization:'Bearer '+kKey()}});
-      if(r.status===401)throw'KicksDB did not accept the key. Check it in Settings';if(r.status===429)throw'Lookup limit reached for now. Type the model';if(!r.ok)throw`Lookup failed (${r.status}). Type the model`;
-      list=((await r.json()).data||[]).slice(0,6).map(x=>({title:String(x.title||''),brand:String(x.brand||''),model:String(x.model||''),sku:String(x.sku||'').toUpperCase(),img:okUrl(x.image)}));
+    try{const r=await fetch('https://api.pckt.sh/v1/catalog/stockx/search?'+new URLSearchParams({query:q}),{headers:{Authorization:'Bearer '+kKey()}});
+      if(r.status===401)throw'pckt.sh did not accept the key. Check it in Settings';if(r.status===426)throw'No pckt.sh credits left this month. Type the model';if(r.status===429)throw'Too many lookups at once. Try again in a moment';if(!r.ok)throw`Lookup failed (${r.status}). Type the model`;
+      const j=await r.json();list=(Array.isArray(j)?j:j.data||j.results||[]).slice(0,6).map(x=>({title:String(x.title||''),brand:String(x.brand||''),model:String(x.model||''),sku:String(x.sku||'').toUpperCase(),img:okUrl(x.image_url||x.image)}));
       (db.skuCache||={})[q]=list;save()} // cached, so each SKU costs one lookup ever
     catch(err){h.innerHTML=`<div class="note">${esc(typeof err==='string'?err:'Lookup failed. Check the connection or type the model')}</div>`;return}}
   if(!list.length)return h.innerHTML=`<div class="note">Nothing on StockX for ${esc(q)}. Type the model</div>`;
@@ -421,8 +421,8 @@ function stats(){const act=db.pairs.filter(p=>ACTIVE.includes(p.status)),sold=db
 function settings(){app.innerHTML=`<div class="head"><h1>Settings</h1></div>
   <div class="panel"><h2 style="margin-top:20px">Labels</h2><div class="row"><button onclick="printLabels(db.locs.map(l=>locLabel(l.code)),3)">${I('printer')}QR labels for all boxes</button><button onclick="printSheets(db.locs.filter(l=>l.zone!=='ship').map(l=>l.code))">${I('printer')}Contents sheets for all boxes</button></div>
   <label>Blank bag labels for pairs without a box</label><div class="row"><input id="nb" type="number" value="40" style="max-width:120px"><button onclick="blankLabels(+$('#nb').value)">${I('printer')}Print</button></div></div>
-  <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">StockX lookup</h2><p class="fg2" style="margin:0">Fills in brand, model, colourway and photo from the SKU. Uses a free KicksDB key from kicks.dev, 1,000 lookups a month. Each SKU is looked up once</p>
-  <label>KicksDB API key</label><div class="row"><input id="kk" type="password" autocomplete="off" value="${esc(kKey())}" placeholder="KICKS-…"><button class="primary" style="height:44px" onclick="localStorage.setItem('kicksKey',$('#kk').value.trim());toast('Key saved on this device')">Save key</button></div></div>
+  <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">StockX lookup</h2><p class="fg2" style="margin:0">Fills in brand, model, colourway and photo from the SKU. Uses a free key from pckt.sh. The free plan covers several hundred lookups a month, and each SKU is looked up only once</p>
+  <label>pckt.sh API key</label><div class="row"><input id="kk" type="password" autocomplete="off" value="${esc(kKey())}" placeholder="pkt_…"><button class="primary" style="height:44px" onclick="localStorage.setItem('kicksKey',$('#kk').value.trim());toast('Key saved on this device')">Save key</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Google Sheets backup</h2><label>Apps Script web app link</label><div class="row"><input id="su" value="${esc(localStorage.getItem('syncUrl')||'')}" placeholder="https://script.google.com/macros/s/…/exec"><button class="primary" style="height:44px" onclick="localStorage.setItem('syncUrl',$('#su').value.trim());pull()">Save and sync</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Export and import</h2><div class="row"><button onclick="download('sneakers.csv','\\ufeff'+toCSV(db.pairs),'text/csv')">Export CSV</button><button onclick="download('sneakers-backup.json',JSON.stringify(db),'application/json')">Backup JSON</button></div>
   <label>Import CSV</label><input type="file" accept=".csv,text/csv" onchange="importCSV(this.files[0])"><p class="meta" style="margin:8px 0 0;line-height:1.6">Columns: ${COLS.join(', ')}. Rows with an existing id are updated</p>
@@ -487,6 +487,7 @@ function selfTest(){const keep=db,fails=[],ok=(c,m)=>c||fails.push(m);db=seed();
   ok(pickOrder().map(p=>p.id).join()==='P0002,P0004,P0001,P0003','pick order: shelves, bed, storage room, packed');
   db.pairs[0].listedOn=['StockX','FB/Discord deal'];ok(parseCSV(toCSV(db.pairs))[1][COLS.indexOf('listedOn')]==='StockX|FB/Discord deal','listedOn csv');
   ok(profit([{payout:'150',buy:'100'},{soldPrice:'80',buy:'90'}])==='40','profit uses payout, falls back to price');
+  ok(name({brand:'adidas',model:'adidas Yeezy Boost 700 MNVN',colour:'Triple Black'})==='adidas Yeezy Boost 700 MNVN Triple Black'&&name({brand:'Nike',model:'Dunk Low'})==='Nike Dunk Low','no doubled brand');
   ok(splitTitle({title:'Jordan 1 Retro High OG Rare Air',model:'Jordan 1 Retro High OG'}).colour==='Rare Air','colourway from title');
   ok(matchSku([{sku:'FV4440-100'},{sku:'FV4440-001'},{sku:'DD1391-100'}],'fv4440').choices.length===2,'partial SKU offers colourways');
   ok(matchSku([{sku:'DD1391-100'},{sku:'DD1391-103'}],'dd1391 100').exact.length===1,'exact SKU match');
