@@ -132,7 +132,13 @@ table.sales a{text-decoration:none;font-weight:500}
 #print{display:none}
 @media print{body>*:not(#print){display:none!important}#print{display:block;color:#000;font-family:var(--font)}}
 .labels{display:grid;gap:3mm}.lab{border:1px dashed #999;padding:2mm;text-align:center;font-size:9pt;break-inside:avoid}.lab svg{width:100%;height:auto}.lab b{font-family:var(--mono)}
-.sheet{break-after:page}.sheet table{width:100%;border-collapse:collapse;font-size:12pt}.sheet td,.sheet th{border:1px solid #000;padding:3px 5px;text-align:left}
+.sheet{break-after:page;padding:8mm 8mm 0;font-size:9pt;line-height:1.2}
+.sheet header{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm;margin-bottom:4mm}
+.sheet h1{font:500 28pt/1 var(--mono);margin:0}.sheet header p{margin:1.5mm 0 0;font-size:8.5pt}.sheet header svg{width:18mm;height:18mm;flex:none}
+.sheet table{width:100%;border-collapse:collapse}.sheet tr{break-inside:avoid}
+.sheet td,.sheet th{border-bottom:.6pt solid #000;padding:1.3mm 1.5mm;white-space:nowrap;text-align:left;vertical-align:middle}.sheet th{font-size:8pt;font-weight:500;padding-top:0}
+.sheet .sq{display:inline-block;width:4.5mm;height:4.5mm;border:1.2pt solid #000;border-radius:.8mm}
+.sheet small{display:block;font-size:7.5pt;color:#444}.sheet td:nth-child(2){white-space:normal}.sheet .m{font-family:var(--mono);font-size:8.5pt}
 </style></head>
 <body>
 <header class="top"><a class="brand" href="#"><span class="mark">K07</span>Sneaker stock</a>
@@ -165,7 +171,7 @@ const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'b
 const CHANNELS=['StockX','Alias','Vinted','FB/Discord deal'];
 const CH_COLOR={'StockX':'#08a05c','Alias':'#7454f7','Vinted':'#007782','FB/Discord deal':'#5865f2','Other':'#737373'};
 const chStyle=c=>`--ch:${CH_COLOR[c]||'#737373'}`;
-const MORE=[['brand','Brand'],['colour','Colourway'],['sizeUS','Size US'],['buy','Purchase price'],['list','List price']];
+const MORE=[['brand','Brand'],['colour','Colourway'],['sizeUS','Size US'],['buy','Purchase price €'],['list','List price €']];
 const COLS=['id','brand','model','colour','sizeEU','sizeUS','sku','ean','boxed','cond','buy','list','listedOn','status','loc','platform','buyer','soldPrice','payout','img','sxAsk','sxBid','notes','soldAt','updatedAt','sxAt'];
 const SOLD=['Sold','Packed','Shipped'];
 const COPY=['brand','model','colour','sku','buy','list','img'];
@@ -201,13 +207,14 @@ const where=c=>c&&L(c)?`<a class="where" href="#loc=${c}"><small>${Z(L(c).zone).
 const imgOf=p=>p.photo||okUrl(p.img)||okUrl(p.sku&&db.pairs.find(x=>x.sku===p.sku&&okUrl(x.img))?.img);
 const thumb=(p,cls='')=>{const u=imgOf(p);return u?`<div class="ph ${cls}"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`:`<div class="ph empty ${cls}"><span>EU ${esc(p.sizeEU)||'–'}</span></div>`};
 const hay=p=>[p.id,p.brand,p.model,p.colour,p.sku,p.ean,p.sizeEU,'eu'+p.sizeEU,p.sizeUS,p.loc,p.status,p.buyer,p.platform,...(p.listedOn||[])].join(' ').toLowerCase();
-const money=x=>x===''||x==null?'–':num(x).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2});
+const money=x=>{if(x===''||x==null)return'–';const n=num(x);return(n<0?'−€':'€')+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:2})};
+const eur=n=>(n<0?'−€':'€')+Math.abs(Math.round(n)).toLocaleString();
 const day=t=>t?new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
 const tags=p=>(p.listedOn||[]).map(c=>`<span class="tag ch" style="${chStyle(c)}">${esc(c)}</span>`).join('');
 const soldLine=p=>SOLD.includes(p.status)?`<div class="soldline">Sold for <b>${money(p.soldPrice)}</b> · payout <b>${money(p.payout)}</b>${p.buyer?' · '+esc(p.buyer):''}${p.platform?' · '+esc(p.platform):''} · ${day(p.soldAt)}</div>`:'';
 function card(p,noWhere){return`<div class="card">${thumb(p)}
   <div style="min-width:0"><a class="t" href="#p=${p.id}">${name(p)||'Unnamed pair'}</a><div class="size">EU ${esc(p.sizeEU)||'?'} ${p.sizeUS?`<small>US ${esc(p.sizeUS)}</small>`:''}</div>
-  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${tags(p)}${p.sxAsk!==''&&p.sxAsk!=null&&!SOLD.includes(p.status)?`<span>StockX €${money(p.sxAsk)}</span>`:''}</div>${soldLine(p)}</div>
+  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${tags(p)}${p.sxAsk!==''&&p.sxAsk!=null&&!SOLD.includes(p.status)?`<span>StockX ${money(p.sxAsk)}</span>`:''}</div>${soldLine(p)}</div>
   ${noWhere?'':where(p.loc)}
   <div class="acts">${ACTIVE.includes(p.status)?`<button class="sm primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="sm primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="sm" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}<button class="sm quiet" onclick="go('p=${p.id}')">Details</button></div></div>`}
 function go(h){if(location.hash.slice(1)===h)render();else location.hash=h}
@@ -286,13 +293,13 @@ async function applyProduct(x,v){const e=$('#f').elements,h=$('#hint'),t=x.varia
   let prod=x.variants?x:null;
   if(!prod&&x.id&&kKey()){try{prod=await getProduct(x.id);if(prod.colour&&!e.colour.value)e.colour.value=prod.colour}catch(err){return}}
   const vv=v||(prod&&variantFor(prod,e.sizeEU.value));
-  if(vv&&vv.ask!==''){if(!e.list.value)e.list.value=vv.ask;h.innerHTML=`<div class="note">Filled in from StockX: ${esc(x.title)}, EU ${esc(vv.eu)}. Lowest ask €${money(vv.ask)}, highest bid €${money(vv.bid)}</div>`}}
+  if(vv&&vv.ask!==''){if(!e.list.value)e.list.value=vv.ask;h.innerHTML=`<div class="note">Filled in from StockX: ${esc(x.title)}, EU ${esc(vv.eu)}. Lowest ask ${money(vv.ask)}, highest bid ${money(vv.bid)}</div>`}}
 async function refreshPrice(id){const p=P(id);if(!kKey())return toast('Add your pckt.sh key in Settings');toast('Checking StockX');
   try{let sid=p.sxId;
     if(!sid){if(!p.sku)return toast('Add the SKU first');const j=await pk('/v1/catalog/stockx/search',{query:p.sku});const l=(Array.isArray(j)?j:j.data||[]).map(x=>({...x,sku:String(x.sku||'').toUpperCase()}));const m=matchSku(l,p.sku);sid=(m.exact||m.choices)[0]?.id;if(!sid)return toast('Not found on StockX')}
     const prod=await getProduct(sid,true),v=variantFor(prod,p.sizeEU);Object.assign(p,{sxId:sid,sxAsk:v?.ask??'',sxBid:v?.bid??'',sxAt:Date.now()});touch(p);save();
     toast(v?'StockX price updated':`StockX has no EU ${p.sizeEU} for this model`);render()}catch(err){toast(errText(err))}}
-const sxLine=p=>p.sxAsk!==''&&p.sxAsk!=null?`StockX lowest ask <b>€${money(p.sxAsk)}</b> · highest bid €${money(p.sxBid)} · ${day(p.sxAt)}`:'';
+const sxLine=p=>p.sxAsk!==''&&p.sxAsk!=null?`StockX lowest ask <b>${money(p.sxAsk)}</b> · highest bid ${money(p.sxBid)} · ${day(p.sxAt)}`:'';
 function findPhoto(q){if(!q.trim())return toast('Enter the SKU or model first');window.open('https://stockx.com/search?s='+encodeURIComponent(q.trim()),'_blank','noopener')}
 
 // ---------- actions ----------
@@ -308,7 +315,7 @@ function sellDialog(id){const p=P(id),m=$('#modal'),today=new Date().toLocaleDat
   m.hidden=false;m.innerHTML=`<div class="panel modalbox"><div class="row" style="margin-top:20px;gap:16px;flex-wrap:nowrap">${thumb(p)}<div><h1 style="font-size:20px">${name(p)}</h1><div class="size" style="font-size:16px">EU ${esc(p.sizeEU)} <small>in</small> ${bin(p.loc)}</div></div></div>
   <label>Sold on</label><div class="chips" id="sv">${[...CHANNELS,'Other'].map(c=>`<button type="button" class="chip ch${c===via?' on':''}" style="${chStyle(c)}" data-ch="${c}" onclick="pickOne(this)">${c}</button>`).join('')}</div>
   <div class="grid2"><div><label>Buyer</label><input id="sb" value="${esc(p.buyer)}" placeholder="Name, handle or order number"></div><div><label>Date</label><input id="sd" type="date" value="${today}"></div>
-  <div><label>Sold for</label><input id="sp" inputmode="decimal" value="${esc(p.soldPrice||p.list)}"></div><div><label>Expected payout</label><input id="so" inputmode="decimal" value="${esc(p.payout)}" placeholder="After fees, blank = price"></div></div>
+  <div><label>Sold for €</label><input id="sp" inputmode="decimal" value="${esc(p.soldPrice||p.list)}"></div><div><label>Expected payout €</label><input id="so" inputmode="decimal" value="${esc(p.payout)}" placeholder="After fees, blank = price"></div></div>
   <div class="row" style="margin-top:24px"><button class="lg primary" onclick="confirmSale('${id}','${today}')">Mark sold</button><button class="lg quiet" onclick="$('#modal').hidden=true">Cancel</button></div></div>`;$('#sb').focus()}
 function confirmSale(id,today){const p=P(id),price=$('#sp').value.trim(),d=$('#sd').value;
   if(!price)return toast('Enter the price it sold for');
@@ -361,11 +368,11 @@ const pairLabel=p=>`<div class="lab">${qr(base()+'#p='+p.id,3)}<b>${p.id}</b>${p
 function printLabels(cells,cols=5){$('#print').innerHTML=`<div class="labels" style="grid-template-columns:repeat(${cols},1fr)">${cells.join('')}</div>`;print()}
 function blankLabels(n){if(!(n>0&&n<=500))return toast('Choose 1 to 500 labels');const cells=[];for(let i=0;i<n;i++)cells.push(pairLabel({id:newId()}));save();printLabels(cells)} // reserves the IDs
 // One page per box with a tick square per pair, to check the box by hand. Print, or Save as PDF.
-function printSheets(codes,skipEmpty){const sq='<span style="display:inline-block;width:5mm;height:5mm;border:1.5px solid #000;border-radius:1mm"></span>';
-  $('#print').innerHTML=codes.filter(c=>!skipEmpty||here(c).length).map(c=>{const ps=here(c);return`<div class="sheet"><div style="float:right;width:28mm">${qr(base()+'#loc='+c,3)}</div><h1 style="font-size:44pt;margin:0;font-family:var(--mono)">${c}</h1><p>${esc(Z(L(c)?.zone).name)}${L(c)?.label?' · '+esc(L(c).label):''} · ${ps.length} pair${ps.length===1?'':'s'} · printed ${new Date().toLocaleDateString()}</p>
-  <table><tr><th style="width:8mm"></th><th>Model</th><th>Colourway</th><th>EU</th><th>SKU</th><th>Notes</th><th>ID</th></tr>${ps.map(p=>`<tr><td style="text-align:center">${sq}</td><td>${name(p)}</td><td>${esc(p.colour)}</td><td><b>${esc(p.sizeEU)}</b></td><td>${esc(p.sku)}</td><td>${[p.boxed?'':'No box',p.cond==='Used'?'Used':'',SOLD.includes(p.status)?'SOLD':''].filter(Boolean).join(', ')}</td><td>${p.id}</td></tr>`).join('')}
-  ${'<tr><td style="text-align:center">'+sq+'</td><td colspan="6" style="height:9mm"></td></tr>'.repeat(3)}</table>
-  <p style="margin-top:8mm">Checked by ____________________ &nbsp; Date ____________ &nbsp; Missing / extra: ____________________________</p></div>`}).join('')||'<p>No boxes with pairs yet</p>';print()}
+// A5, one page per box, about 15 pairs per page. Zero page margin hides the browser's own header and footer.
+function printSheets(codes,skipEmpty){
+  $('#print').innerHTML=codes.filter(c=>!skipEmpty||here(c).length).map(c=>{const ps=here(c),l=L(c);return`<div class="sheet"><header><div><h1>${c}</h1><p>${esc(Z(l?.zone).name)}${l?.label?' · '+esc(l.label):''} · ${ps.length} pair${ps.length===1?'':'s'} · ${new Date().toLocaleDateString()}</p></div>${qr(base()+'#loc='+c,2)}</header>
+  <table><tr><th style="width:7mm"></th><th>Pair</th><th style="width:14mm">EU</th><th style="width:24mm">SKU</th><th style="width:15mm">Note</th></tr>${ps.map(p=>`<tr><td><span class="sq"></span></td><td>${esc([p.brand&&p.model?.toLowerCase().startsWith(p.brand.toLowerCase())?'':p.brand,p.model].filter(Boolean).join(' '))||esc(p.sku)}${p.colour?`<small>${esc(p.colour)}</small>`:''}</td><td><b>${esc(p.sizeEU)}</b></td><td class="m">${esc(p.sku)}<small>${p.id}</small></td><td>${[p.boxed?'':'No box',p.cond==='Used'?'Used':'',SOLD.includes(p.status)?'SOLD':''].filter(Boolean).join('<br>')}</td></tr>`).join('')}</table></div>`}).join('')||'<p>No boxes with pairs yet</p>';
+  const st=document.createElement('style');st.textContent='@page{size:A5 portrait;margin:0}';document.head.append(st);addEventListener('afterprint',()=>st.remove(),{once:true});print()}
 
 // ---------- views ----------
 function mapView(){const sold=db.pairs.filter(p=>p.status==='Sold').length,inStock=db.pairs.filter(p=>p.loc&&p.status!=='Shipped').length,used=db.locs.filter(l=>here(l.code).length).length;
@@ -440,24 +447,25 @@ function pick(){const ps=pickOrder(),far=[...new Set(ps.filter(p=>p.status==='So
   app.innerHTML=`<div class="head"><div><h1>Pick list</h1><p class="sub">Sold pairs in walking order: shelves, under the bed, then the storage room</p></div></div>
   ${far.length?`<div class="note warn">Storage room boxes to open: ${far.map(c=>bin(c)).join(' ')}</div>`:''}<div class="list">${ps.map(p=>card(p)).join('')||'<p class="muted">Nothing to pick</p>'}</div>`}
 const tot=(ps,k)=>ps.reduce((s,p)=>s+num(p[k]),0);
-const sum=(ps,k)=>Math.round(tot(ps,k)).toLocaleString();
+const sum=(ps,k)=>eur(tot(ps,k));
+const value=p=>num(p.list)||num(p.sxAsk); // list price, or the StockX lowest ask when no list price is set
 const payout=p=>num(p.payout||p.soldPrice);
-const profit=ps=>Math.round(ps.reduce((s,p)=>s+payout(p)-num(p.buy),0)).toLocaleString();
+const profit=ps=>eur(ps.reduce((s,p)=>s+payout(p)-num(p.buy),0));
 function salesView(){const terms=($('#sq')?.value||'').toLowerCase().split(/\s+/).filter(Boolean);
   const ps=db.pairs.filter(p=>SOLD.includes(p.status)).sort((a,b)=>(b.soldAt||0)-(a.soldAt||0)).filter(p=>terms.every(t=>hay(p).includes(t)));
   app.innerHTML=`<div class="head"><div><h1>Sales</h1><p class="sub">Every pair sold, who bought it and what it paid out</p></div><button onclick="download('sales.csv','\\ufeff'+toCSV(db.pairs.filter(p=>SOLD.includes(p.status))),'text/csv')">Export CSV</button></div>
   <div class="stats"><div class="stat"><small>Pairs sold</small><b>${ps.length}</b></div><div class="stat"><small>Sold for</small><b>${sum(ps,'soldPrice')}</b></div>
-  <div class="stat"><small>Payouts</small><b>${Math.round(ps.reduce((s,p)=>s+payout(p),0)).toLocaleString()}</b></div><div class="stat"><small>Profit</small><b>${profit(ps)}</b><span>payout minus purchase price</span></div></div>
+  <div class="stat"><small>Payouts</small><b>${eur(ps.reduce((s,p)=>s+payout(p),0))}</b></div><div class="stat"><small>Profit</small><b>${profit(ps)}</b><span>payout minus purchase price</span></div></div>
   <div class="row" style="margin:24px 0 12px"><label class="search" style="margin:0;max-width:420px">${I('search')}<input id="sq" placeholder="Filter by buyer, platform or model" value="${esc(terms.join(' '))}" oninput="clearTimeout(this.t);this.t=setTimeout(()=>{salesView();const i=$('#sq');i.focus();i.setSelectionRange(99,99)},250)"></label></div>
   ${ps.length?`<div class="tablewrap"><table class="sales"><tr><th>Date</th><th>Pair</th><th>Buyer</th><th>Sold on</th><th class="n">Price</th><th class="n">Payout</th><th class="n">Profit</th><th>Status</th></tr>
   ${ps.map(p=>`<tr><td>${day(p.soldAt)}</td><td><a href="#p=${p.id}">${name(p)}</a> <span class="meta">EU ${esc(p.sizeEU)}</span></td><td>${esc(p.buyer)}</td><td>${esc(p.platform)}</td><td class="n">${money(p.soldPrice)}</td><td class="n">${money(payout(p))}</td><td class="n">${p.buy?money(payout(p)-num(p.buy)):'–'}</td><td><span class="st st-${p.status}">${p.status}</span></td></tr>`).join('')}</table></div>`:'<p class="muted">No sales yet</p>'}`}
 function stats(){const act=db.pairs.filter(p=>ACTIVE.includes(p.status)),sold=db.pairs.filter(p=>SOLD.includes(p.status)),wk=Date.now()-7*864e5,
   paid=sold.reduce((s,p)=>s+payout(p),0),boxes=db.locs.map(l=>({l,n:here(l.code).length})).filter(x=>x.n),max=Math.max(1,...boxes.map(x=>x.n));
   app.innerHTML=`<div class="head"><div><h1>Portfolio</h1><p class="sub">${act.length} pairs left of ${db.pairs.length} logged · ${sold.filter(p=>p.soldAt>wk).length} sold in the last 7 days</p></div></div>
-  <div class="stats"><div class="stat main"><small>Portfolio value</small><b>${Math.round(tot(act,'list')+paid).toLocaleString()}</b><span>stock at list price + payouts from sales</span></div>
+  <div class="stats"><div class="stat main"><small>Portfolio value</small><b>${eur(act.reduce((s,p)=>s+value(p),0)+paid)}</b><span>stock value + payouts from sales</span></div>
   <div class="stat"><small>Stock at StockX lowest ask</small><b>${sum(act,'sxAsk')}</b><span>${act.filter(p=>p.sxAsk!==''&&p.sxAsk!=null).length} of ${act.length} pairs priced</span></div>
-  <div class="stat"><small>Stock left</small><b>${sum(act,'list')}</b><span>${act.length} pairs · cost ${sum(act,'buy')}</span></div>
-  <div class="stat"><small>Paid out from sales</small><b>${Math.round(paid).toLocaleString()}</b><span>${sold.length} pairs · sold for ${sum(sold,'soldPrice')}</span></div>
+  <div class="stat"><small>Stock value</small><b>${eur(act.reduce((s,p)=>s+value(p),0))}</b><span>${act.length} pairs · list price, else StockX ask · cost ${sum(act,'buy')}</span></div>
+  <div class="stat"><small>Paid out from sales</small><b>${eur(paid)}</b><span>${sold.length} pairs · sold for ${sum(sold,'soldPrice')}</span></div>
   <div class="stat"><small>Profit on sales</small><b>${profit(sold)}</b><span>payout minus purchase price</span></div>
   <div class="stat"><small>Waiting to pick</small><b>${db.pairs.filter(p=>p.status==='Sold').length}</b><span>sold, not packed</span></div></div>
   <h2>Listings</h2><div class="info" style="font-size:14px;gap:8px 20px">${CHANNELS.map(c=>`<span>${c} <b style="font-weight:500;color:var(--fg)">${act.filter(p=>(p.listedOn||[]).includes(c)).length}</b></span>`).join('')}<span>Not listed <b style="font-weight:500;color:var(--fg)">${act.filter(p=>!(p.listedOn||[]).length).length}</b></span></div>
@@ -530,7 +538,7 @@ function selfTest(){const keep=db,fails=[],ok=(c,m)=>c||fails.push(m);db=seed();
   ok(resolve('194502876109').pairs.length===2,'ean with/without leading 0');ok(resolve('P0099').freshId==='P0099','blank label');ok(resolve('dd1391-100').pairs.length===2,'sku');
   ok(pickOrder().map(p=>p.id).join()==='P0002,P0004,P0001,P0003','pick order: shelves, bed, storage room, packed');
   db.pairs[0].listedOn=['StockX','FB/Discord deal'];ok(parseCSV(toCSV(db.pairs))[1][COLS.indexOf('listedOn')]==='StockX|FB/Discord deal','listedOn csv');
-  ok(profit([{payout:'150',buy:'100'},{soldPrice:'80',buy:'90'}])==='40','profit uses payout, falls back to price');
+  ok(profit([{payout:'150',buy:'100'},{soldPrice:'80',buy:'90'}])==='€40'&&eur(-5)==='−€5'&&money('132.5')==='€132.5','profit uses payout, falls back to price');
   ok(name({brand:'adidas',model:'adidas Yeezy Boost 700 MNVN',colour:'Triple Black'})==='adidas Yeezy Boost 700 MNVN Triple Black'&&name({brand:'Nike',model:'Dunk Low'})==='Nike Dunk Low','no doubled brand');
   ok(Math.abs(euNum('42 2/3')-42.667)<.01&&euNum('42,5')===42.5,'EU size parsing');
   {const pr=trimProduct({id:'x',title:'T',brand:'adidas',model:'M',secondary_title:'Triple Black',sku:'fv4440',image_url:'https://i/a.jpg',variants:[{barcodes:[{identifier:'4062061680849'}],sizes:[{type:'eu',size:'EU 42 2/3'},{type:'us m',size:'US M 9'}],price:[{type:'STANDARD',lowest_ask:242,highest_bid:52}]}]});
