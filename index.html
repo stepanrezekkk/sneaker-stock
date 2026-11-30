@@ -176,6 +176,7 @@ const P=id=>db.pairs.find(x=>x.id===id),L=c=>db.locs.find(l=>l.code===c),Z=id=>Z
 const zoneOf=c=>c==='SHIP'?'ship':c.startsWith('UB')?'bed':c[0]==='K'?'storage':'shelf';
 let db=JSON.parse(localStorage.getItem(KEY)||'null')||seed(),draft={},search='',showShipped=false;
 db.locs.forEach(l=>{l.zone=l.zone||zoneOf(l.code);delete l.far}); // migrate v1 data
+db.pairs.forEach(p=>{if(p.sku)p.sku=p.sku.toUpperCase()}); // SKUs are always capitals so same-SKU pairs match
 
 function seed(){const locs=[];for(let i=1;i<=8;i++)locs.push({code:'A'+i,label:`Shelf ${i<5?1:2}, level ${(i-1)%4+1}`});
   for(let i=1;i<=6;i++)locs.push({code:'UB'+i});for(let i=1;i<=15;i++)locs.push({code:'K'+String(i).padStart(2,'0')});locs.push({code:'SHIP',label:'Packed, ready to send'});
@@ -186,7 +187,7 @@ const newId=()=>'P'+String(db.nextId++).padStart(4,'0');
 function bump(id){const m=/^P(\d+)$/.exec(id);if(m&&+m[1]>=db.nextId)db.nextId=+m[1]+1}
 const locIdx=c=>{const i=db.locs.findIndex(l=>l.code===c);return i<0?999:i};
 const isFar=c=>L(c)?.zone==='storage';
-const name=p=>[p.brand,p.model,p.colour].filter(Boolean).map(esc).join(' ');
+const name=p=>[p.brand,p.model,p.colour].filter(Boolean).map(esc).join(' ')||esc(p.sku); // SKU stands in until a model is added
 const here=c=>db.pairs.filter(p=>p.loc===c&&p.status!=='Shipped').sort((a,b)=>(a.model+' '+a.sizeEU).localeCompare(b.model+' '+b.sizeEU,undefined,{numeric:true}));
 const locOpts=cur=>'<option value="">No box</option>'+ZONES.map(zn=>`<optgroup label="${zn.name}">${db.locs.filter(l=>l.zone===zn.id).map(l=>`<option value="${l.code}" ${l.code===cur?'selected':''}>${l.code}${l.label?' · '+esc(l.label):''}</option>`).join('')}</optgroup>`).join('');
 const bin=(c,size='')=>{const l=L(c);return c&&l?`<span class="bin ${size}" style="--z:${Z(l.zone).color}">${c}</span>`:`<span class="bin none ${size}">${c?esc(c):'No box'}</span>`};
@@ -256,6 +257,7 @@ function confirmSale(id,today){const p=P(id),price=$('#sp').value.trim(),d=$('#s
   touch(p);save();$('#modal').hidden=true;toast(`Sold. It is in ${p.loc||'no box'}`+(delist.length?`. Take down the ${delist.join(', ')} listing`:''));render()}
 function collect(id){const f=$('#f'),d=Object.fromEntries(new FormData(f));d.boxed=f.elements.boxed.checked;
   for(const k in d)if(typeof d[k]==='string')d[k]=d[k].trim();
+  if(d.sku)d.sku=d.sku.toUpperCase();
   if(d.img&&!okUrl(d.img)){toast('Image link must start with https://');return null}
   d.listedOn=[...document.querySelectorAll('#lo .on')].map(b=>b.dataset.ch);
   if(!d.model&&!d.sku){toast('Enter at least a model or SKU');return null}
@@ -411,6 +413,7 @@ function importCSV(file){if(!file)return;file.text().then(s=>{s=s.replace(/^\ufe
     if('boxed'in o)o.boxed=/^(y|yes|true|1|ano|x)$/i.test(o.boxed);
     if('listedOn'in o)o.listedOn=o.listedOn.split('|').map(s=>s.trim()).filter(Boolean);
     if('img'in o)o.img=okUrl(o.img);
+    if(o.sku)o.sku=o.sku.toUpperCase();
     for(const k of['soldAt','updatedAt'])if(k in o)o[k]=Date.parse(o[k])||'';
     if('status'in o&&!STATUSES.includes(o.status))delete o.status;
     if('loc'in o){o.loc=o.loc.toUpperCase();if(!CODE.test(o.loc))o.loc='';else if(!L(o.loc))db.locs.push({code:o.loc,zone:zoneOf(o.loc),label:''})}
