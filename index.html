@@ -143,7 +143,7 @@ table.sales a{text-decoration:none;font-weight:500}
   <label class="search" style="margin:0"><span id="isearch"></span><input id="hq" type="search" placeholder="Find a pair by SKU, model, size or barcode" autocomplete="off"></label>
   <button class="scanbtn" onclick="scanAny()" id="bscan">Scan</button></header>
 <div class="shell"><nav></nav><main><div id="sync"></div><div id="app"></div></main></div>
-<div id="scanbox" hidden><p id="scanmsg" style="margin:0;text-align:center"></p><label for="photoIn" class="btn lg" id="photoBtn" onclick="pauseLive()" style="background:#ededed;color:#0f0f10;border-color:#ededed;width:100%;max-width:520px">Take a photo of the barcode</label><input type="file" id="photoIn" accept="image/*" capture="environment" hidden onchange="readPhoto(this.files[0])"><div id="reader"></div><div id="reader-file" hidden></div>
+<div id="scanbox" hidden><p id="scanmsg" style="margin:0;text-align:center"></p><div id="reader"></div><div id="reader-file" hidden></div><button id="captureBtn" class="lg" onclick="freezeRead()" style="width:100%;max-width:520px;background:#ededed;color:#0f0f10;border-color:#ededed">Capture</button>
   <p id="scanread" style="margin:0;text-align:center;font-family:var(--mono);font-size:14px;min-height:20px;max-width:520px"></p>
   <form class="row" style="width:100%;max-width:520px;flex-wrap:nowrap" onsubmit="event.preventDefault();scanHit&&scanHit($('#scantype').value)"><input id="scantype" inputmode="numeric" autocomplete="off" placeholder="Or type the barcode number" style="background:#1c1c1e;border-color:#3a3a3e;color:#ededed"><button style="height:44px">Use</button></form>
   <button onclick="stopScan()">Done</button></div>
@@ -238,26 +238,39 @@ async function scan(onCode,msg='',continuous=false){$('#scanmsg').textContent=ms
   let last='',lastT=0;
   scanHit=t=>{t=String(t||'').trim();if(!t)return;if(t===last&&Date.now()-lastT<2500)return;last=t;lastT=Date.now();navigator.vibrate?.(60);
     clearTimeout(scanHelpT);$('#scanread').textContent='Read '+t;$('#scantype').value='';if(!continuous)stopScan();onCode(t)};
-  clearTimeout(scanHelpT);scanHelpT=setTimeout(()=>{if(scanner&&!$('#scanread').textContent)$('#scanread').textContent='Not reading? Hold the phone 15 to 20 cm from the barcode, keep it level and in good light, or type the number below'},9000);
+  clearTimeout(scanHelpT);scanHelpT=setTimeout(()=>{if(scanner&&!$('#scanread').textContent)$('#scanread').textContent='Not reading? Hold the phone 15 to 20 cm from the barcode and tap Capture, or type the number below'},9000);
   try{scanner=newScanner();
     try{await scanner.start({facingMode:'environment'},{...SCAN_CFG,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},scanHit)}
     catch(e){try{scanner.clear()}catch{}scanner=newScanner();await scanner.start({facingMode:'environment'},SCAN_CFG,scanHit)}} // some phones refuse the HD request
   catch(e){try{scanner?.clear()}catch{}scanner=null;$('#scanread').textContent='The camera did not start ('+(e?.message||e)+'). Allow camera access for this site, or type the number below'}}
 // Photo mode: the phone's own camera takes a sharp still, then we read the barcode from it
-function pauseLive(){const s=scanner;scanner=null;clearTimeout(scanHelpT);$('#photoIn').value='';if(s)s.stop().then(()=>s.clear()).catch(()=>{})}
 function shrink(file,max){return new Promise(res=>{const img=new Image();img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
   c.toBlob(b=>res(b?new File([b],'scan.jpg',{type:'image/jpeg'}):file),'image/jpeg',.92)};img.onerror=()=>res(file);img.src=URL.createObjectURL(file)})}
 function crop(file,f){return new Promise(res=>{const img=new Image();img.onload=()=>{const w=img.width*f,h=img.height*f,k=Math.min(1,1800/Math.max(w,h)),c=document.createElement('canvas');
   c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(img,(img.width-w)/2,(img.height-h)/2,w,h,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
   c.toBlob(b=>res(new File([b],'crop.jpg',{type:'image/jpeg'})),'image/jpeg',.92)};img.onerror=()=>res(file);img.src=URL.createObjectURL(file)})}
-async function readPhoto(file){if(!file)return;const out=$('#scanread');out.textContent='Reading the photo';
+// Capture: freeze the live view and read the barcode from that frame, never leaving the app.
+// Full-resolution still where the browser can take one (Android Chrome), otherwise the HD video frame (iPhone).
+async function grabFrame(v){const tr=v.srcObject?.getVideoTracks?.()[0];
+  if(tr&&'ImageCapture'in window)try{const b=await Promise.race([new ImageCapture(tr).takePhoto(),new Promise((_,no)=>setTimeout(()=>no('slow'),2500))]);return new File([b],'frame.jpg',{type:b.type||'image/jpeg'})}catch{}
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+  return new Promise(r=>c.toBlob(b=>r(new File([b],'frame.jpg',{type:'image/jpeg'})),'image/jpeg',.95))}
+let capturing=false;
+async function freezeRead(){const v=$('#reader video'),out=$('#scanread'),btn=$('#captureBtn');if(!v||!scanner||!v.videoWidth)return out.textContent='The camera is not running. Allow camera access, or type the number below';
+  if(capturing)return;capturing=true;btn.textContent='Reading';clearTimeout(scanHelpT);
+  try{const file=await grabFrame(v);try{scanner.pause(true)}catch{}out.textContent='Reading the frame';
+    const t=await decodeFile(file);
+    if(t){scanHit?.(t);if(scanner)try{scanner.resume()}catch{}}
+    else{out.textContent='No barcode in that frame. Move a little closer, hold still, and tap Capture again';try{scanner?.resume()}catch{}}}
+  finally{capturing=false;btn.textContent='Capture'}}
+async function decodeFile(file){
   const h=new Html5Qrcode('reader-file',{verbose:false,formatsToSupport:SCAN_FORMATS(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});let t='';
   for(const size of[1600,2400])try{t=await h.scanFile(await shrink(file,size),false);break}catch{} // phone photos are huge; a smaller copy decodes faster and more reliably
   if(!t)for(const f of[.55,.35])try{t=await h.scanFile(await crop(file,f),false);break}catch{} // barcode small in the photo: zoom into the middle
   if(!t)try{t=await h.scanFile(file,false)}catch{}
   try{h.clear()}catch{}
-  if(t)scanHit?.(t);else out.textContent='No barcode found in that photo. Fill most of the picture with the barcode, keep it sharp, and try again'}
+  return t}
 async function stopScan(){clearTimeout(scanHelpT);const s=scanner;scanner=null;$('#scanbox').hidden=true;if(s){try{await s.stop()}catch{}try{s.clear()}catch{}}}
 function openCode(t){const r=resolve(t);
   if(r.loc)return go('loc='+r.loc);if(r.byId)return go('p='+r.byId.id);
