@@ -168,6 +168,7 @@ const ICONS={search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
+const VERSION='5 Dec, capture v3'; // shown on the scan screen and in Settings, to check a phone has the latest
 const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped','Returned'],ACTIVE=['In stock','Listed','Returned'];
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
@@ -236,7 +237,7 @@ const SCAN_FORMATS=()=>{const F=window.Html5QrcodeSupportedFormats||{};return['Q
 // Wide, short scan window: box barcodes are long and thin
 const SCAN_CFG={fps:15,disableFlip:true,aspectRatio:1.7777778,qrbox:(w,h)=>({width:Math.max(200,Math.floor(w*.92)),height:Math.max(120,Math.floor(Math.min(h*.55,w*.5)))})};
 const newScanner=()=>new Html5Qrcode('reader',{verbose:false,formatsToSupport:SCAN_FORMATS(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-async function scan(onCode,msg='',continuous=false){$('#scanmsg').textContent=msg;$('#scanbox').hidden=false;$('#scanread').textContent='';$('#scantype').value='';
+async function scan(onCode,msg='',continuous=false){$('#scanmsg').innerHTML=esc(msg)+`<br><span style="font:12px var(--mono);color:#85858b">${VERSION}</span>`;$('#scanbox').hidden=false;$('#scanread').textContent='';$('#scantype').value='';
   let last='',lastT=0;
   scanHit=t=>{t=String(t||'').trim();if(!t)return;if(t===last&&Date.now()-lastT<2500)return;last=t;lastT=Date.now();navigator.vibrate?.(60);
     clearTimeout(scanHelpT);$('#scanread').textContent='Read '+t;$('#scantype').value='';if(!continuous)stopScan();onCode(t)};
@@ -518,7 +519,7 @@ function stats(){const act=db.pairs.filter(p=>ACTIVE.includes(p.status)),sold=db
   <div class="stat"><small>Waiting to pick</small><b>${db.pairs.filter(p=>p.status==='Sold').length}</b><span>sold, not packed</span></div></div>
   <h2>Listings</h2><div class="info" style="font-size:14px;gap:8px 20px">${CHANNELS.map(c=>`<span>${c} <b style="font-weight:500;color:var(--fg)">${act.filter(p=>(p.listedOn||[]).includes(c)).length}</b></span>`).join('')}<span>Not listed <b style="font-weight:500;color:var(--fg)">${act.filter(p=>!(p.listedOn||[]).length).length}</b></span></div>
   <h2>Pairs per box</h2>${boxes.length?`<div class="bars">${boxes.map(({l,n})=>`<a class="bar" href="#loc=${l.code}" style="--z:${Z(l.zone).color}">${bin(l.code)}<i style="width:${n/max*100}%"></i><span>${n}</span></a>`).join('')}</div>`:'<p class="muted">No pairs logged yet</p>'}`}
-function settings(){app.innerHTML=`<div class="head"><h1>Settings</h1></div>
+function settings(){app.innerHTML=`<div class="head"><div><h1>Settings</h1><p class="sub meta">App version ${VERSION}</p></div></div>
   <div class="panel"><h2 style="margin-top:20px">Labels</h2><div class="row"><button onclick="printLabels(db.locs.map(l=>locLabel(l.code)),3)">${I('printer')}QR labels for all boxes</button><button onclick="printSheets(db.locs.filter(l=>l.zone!=='ship').map(l=>l.code))">${I('printer')}Contents sheets for all boxes</button></div>
   <label>Blank bag labels for pairs without a box</label><div class="row"><input id="nb" type="number" value="40" style="max-width:120px"><button onclick="blankLabels(+$('#nb').value)">${I('printer')}Print</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">StockX lookup</h2><p class="fg2" style="margin:0">Fills in brand, model, colourway and photo from the SKU. Uses a free key from pckt.sh. The free plan covers several hundred lookups a month, and each SKU is looked up only once</p>
