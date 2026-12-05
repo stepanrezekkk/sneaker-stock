@@ -143,7 +143,10 @@ table.sales a{text-decoration:none;font-weight:500}
   <label class="search" style="margin:0"><span id="isearch"></span><input id="hq" type="search" placeholder="Find a pair by SKU, model, size or barcode" autocomplete="off"></label>
   <button class="scanbtn" onclick="scanAny()" id="bscan">Scan</button></header>
 <div class="shell"><nav></nav><main><div id="sync"></div><div id="app"></div></main></div>
-<div id="scanbox" hidden><p id="scanmsg" style="margin:0;text-align:center"></p><div id="reader"></div><button onclick="stopScan()">Done</button></div>
+<div id="scanbox" hidden><p id="scanmsg" style="margin:0;text-align:center"></p><div id="reader"></div>
+  <p id="scanread" style="margin:0;text-align:center;font-family:var(--mono);font-size:14px;min-height:20px;max-width:520px"></p>
+  <form class="row" style="width:100%;max-width:520px;flex-wrap:nowrap" onsubmit="event.preventDefault();scanHit&&scanHit($('#scantype').value)"><input id="scantype" inputmode="numeric" autocomplete="off" placeholder="Or type the barcode number" style="background:#1c1c1e;border-color:#3a3a3e;color:#ededed"><button style="height:44px">Use</button></form>
+  <button onclick="stopScan()">Done</button></div>
 <div id="modal" hidden></div>
 <div id="toast" hidden></div>
 <div id="print"></div>
@@ -225,24 +228,32 @@ function resolve(t){t=String(t).trim();const g=re=>{const m=t.match(re);return m
   const id=g(/[#&]p=([^&]+)/)||t.toUpperCase();if(P(id))return{byId:P(id),pairs:[]};
   if(/^P\d{4,}$/.test(id))return{freshId:id,pairs:[]}; // pre-printed bag label, not used yet
   const u=t.toUpperCase();return{pairs:t?db.pairs.filter(p=>p.ean&&z(p.ean)===z(t)||p.sku&&p.sku.toUpperCase()===u):[]}}
-let scanner;
-async function scan(onCode,msg='',continuous=false){$('#scanmsg').textContent=msg;$('#scanbox').hidden=false;let last='',lastT=0;
-  try{scanner=new Html5Qrcode('reader',{verbose:false,experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:170}},t=>{
-      if(t===last&&Date.now()-lastT<2500)return;last=t;lastT=Date.now();navigator.vibrate?.(60);
-      if(!continuous)stopScan();onCode(t)})}
-  catch(e){stopScan();toast('Camera error: '+e)}}
-async function stopScan(){const s=scanner;scanner=null;$('#scanbox').hidden=true;if(s){try{await s.stop()}catch{}try{s.clear()}catch{}}}
+let scanner,scanHit=null,scanHelpT;
+// Only the codes we use: shoe-box barcodes (EAN/UPC), Code 128, and our own QR labels. Fewer formats = faster, surer reads.
+const SCAN_FORMATS=()=>{const F=window.Html5QrcodeSupportedFormats||{};return['QR_CODE','EAN_13','EAN_8','UPC_A','UPC_E','CODE_128'].map(k=>F[k]).filter(v=>v!==undefined)};
+// Wide, short scan window: box barcodes are long and thin
+const SCAN_CFG={fps:15,disableFlip:true,qrbox:(w,h)=>({width:Math.max(200,Math.floor(w*.92)),height:Math.max(120,Math.floor(Math.min(h*.55,w*.5)))})};
+const newScanner=()=>new Html5Qrcode('reader',{verbose:false,formatsToSupport:SCAN_FORMATS(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
+async function scan(onCode,msg='',continuous=false){$('#scanmsg').textContent=msg;$('#scanbox').hidden=false;$('#scanread').textContent='';$('#scantype').value='';
+  let last='',lastT=0;
+  scanHit=t=>{t=String(t||'').trim();if(!t)return;if(t===last&&Date.now()-lastT<2500)return;last=t;lastT=Date.now();navigator.vibrate?.(60);
+    clearTimeout(scanHelpT);$('#scanread').textContent='Read '+t;$('#scantype').value='';if(!continuous)stopScan();onCode(t)};
+  clearTimeout(scanHelpT);scanHelpT=setTimeout(()=>{if(scanner&&!$('#scanread').textContent)$('#scanread').textContent='Not reading? Hold the phone 15 to 20 cm from the barcode, keep it level and in good light, or type the number below'},9000);
+  try{scanner=newScanner();
+    try{await scanner.start({facingMode:'environment'},{...SCAN_CFG,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},scanHit)}
+    catch(e){try{scanner.clear()}catch{}scanner=newScanner();await scanner.start({facingMode:'environment'},SCAN_CFG,scanHit)}} // some phones refuse the HD request
+  catch(e){try{scanner?.clear()}catch{}scanner=null;$('#scanread').textContent='The camera did not start ('+(e?.message||e)+'). Allow camera access for this site, or type the number below'}}
+async function stopScan(){clearTimeout(scanHelpT);const s=scanner;scanner=null;$('#scanbox').hidden=true;if(s){try{await s.stop()}catch{}try{s.clear()}catch{}}}
 function openCode(t){const r=resolve(t);
   if(r.loc)return go('loc='+r.loc);if(r.byId)return go('p='+r.byId.id);
   if(r.pairs.length===1)return go('p='+r.pairs[0].id);
   if(r.pairs.length){search=$('#hq').value=t;return go('find')}
-  if(confirm('Not in stock yet: '+t+'\nLog it as a new pair?'))go('log?'+(r.freshId?'id=':'ean=')+encodeURIComponent(r.freshId||t))}
+  go('log?cam=1&'+(r.freshId?'id=':'ean=')+encodeURIComponent(r.freshId||t))}
 const scanAny=()=>scan(openCode,'Scan a box barcode, bag label or box QR');
 function scanInto(code){scan(t=>{const r=resolve(t);
   if(r.loc)return toast('That is the QR of box '+r.loc);
   if(r.byId)return moveTo(r.byId.id,code);
-  stopScan();go(`log?loc=${code}&`+(r.freshId?'id='+r.freshId:'ean='+encodeURIComponent(t)))},`Scanning into ${code}. Pairs already logged move here, new ones open the log form`,true)}
+  stopScan();go(`log?cam=1&loc=${code}&`+(r.freshId?'id='+r.freshId:'ean='+encodeURIComponent(t)))},`Scanning into ${code}. Pairs already logged move here, new ones open the log form`,true)}
 function scanMove(id){scan(t=>{const r=resolve(t);r.loc?moveTo(id,r.loc):toast('Not a box QR: '+t)},'Scan the QR on the new box')}
 // ---------- StockX lookup (pckt.sh, cached StockX catalog) ----------
 const kKey=()=>localStorage.getItem('kicksKey')||'';
@@ -343,14 +354,21 @@ function markSize(){const v=$('#f').elements.sizeEU.value;document.querySelector
 function pickSize(s){$('#f').elements.sizeEU.value=s;markSize()}
 function showImg(){const u=okUrl($('#f').elements.img.value.trim()),v=$('#imgv');v.hidden=!u;if(u)v.src=u}
 // What happens when a barcode / label is scanned or typed into the log form
+let fromCam=false;
+const camLog=t=>{fromCam=true;codeEntered(t)};
+// Save without a tap when the scan gave a complete pair and a box is chosen, then scan the next box
+function autoSave(){const e=$('#f')?.elements,h=$('#hint');if(!e||!$('#autolog')?.checked)return;
+  if(!e.loc.value){h.insertAdjacentHTML('beforeend','<div class="note warn">Pick a box above, then tap Save to box</div>');return}
+  if(!e.sizeEU.value||!(e.model.value||e.sku.value))return;
+  const again=fromCam;fromCam=false;logSave();if(again)setTimeout(()=>scan(camLog,'Scan the next box barcode. Tap Done when this box is finished'),700)}
 function codeEntered(t){t=String(t).trim();if(!t)return;const e=$('#f').elements,r=resolve(t),h=$('#hint');
   if(r.loc){e.loc.value=r.loc;e.ean.value='';localStorage.setItem('logBox',r.loc);h.innerHTML=`<div class="note">Box set to ${bin(r.loc)}</div>`;return}
   if(r.byId){const p=r.byId;e.ean.value='';h.innerHTML=`<div class="note">${p.id} is already logged: ${name(p)}, EU ${esc(p.sizeEU)}, in ${bin(p.loc)} <button type="button" class="sm" onclick="moveTo('${p.id}',$('#f').elements.loc.value)">Move it to this box</button></div>`;return}
   if(r.freshId){draft.id=r.freshId;e.ean.value='';e.nobox.checked=true;h.innerHTML=`<div class="note">New bag label <span class="meta">${r.freshId}</span>. Fill in the pair below</div>`;e.sku.focus();return}
   e.ean.value=t;e.nobox.checked=false;const tw=db.pairs.filter(x=>x.ean&&z(x.ean)===z(t));
   if(tw.length){for(const k of[...COPY,'sizeEU','sizeUS'])e[k].value=tw[0][k]??'';draft.sx=tw[0].sxId||null;markSize();showImg();
-    h.innerHTML=`<div class="note">Known barcode: ${name(tw[0])}, EU ${esc(tw[0].sizeEU)}. You already have ${tw.length}, in ${tw.map(x=>bin(x.loc)).join(' ')}. Saving adds one more</div>`}
-  else if(kKey()){h.innerHTML='<div class="note">Looking up this barcode on StockX</div>';findByBarcode(t).then(r=>{if(r)applyProduct(r.prod,r.v);else{h.innerHTML='<div class="note">Barcode not found on StockX. Type the SKU</div>';e.sku.focus()}}).catch(err=>{h.innerHTML=`<div class="note">${esc(errText(err))}. Type the SKU</div>`})}
+    h.innerHTML=`<div class="note">Known barcode: ${name(tw[0])}, EU ${esc(tw[0].sizeEU)}. You already have ${tw.length}, in ${tw.map(x=>bin(x.loc)).join(' ')}. Saving adds one more</div>`;autoSave()}
+  else if(kKey()){h.innerHTML='<div class="note">Looking up this barcode on StockX</div>';findByBarcode(t).then(async r=>{if(r){await applyProduct(r.prod,r.v);if(r.v)autoSave()}else{fromCam=false;h.innerHTML='<div class="note">Barcode not found on StockX. Type the SKU</div>';e.sku.focus()}}).catch(err=>{h.innerHTML=`<div class="note">${esc(errText(err))}. Type the SKU</div>`})}
   else{h.innerHTML='';e.sku.focus()}}
 function addBox(zid){const zn=Z(zid),n=Math.max(0,...db.locs.filter(l=>l.zone===zid).map(l=>+l.code.slice(zn.prefix.length)||0))+1,code=zn.prefix+String(n).padStart(zn.pad,'0');
   if(L(code))return toast(code+' already exists');db.locs.push({code,zone:zid,label:''});save();toast('Added box '+code);render()}
@@ -397,7 +415,7 @@ function findView(){const terms=search.toLowerCase().split(/\s+/).filter(Boolean
 const datalists=()=>['brand','model','colour'].map(k=>`<datalist id="dl-${k}">${[...new Set(db.pairs.map(x=>x[k]).filter(Boolean).concat(k==='cond'?['New','New, damaged box','Used']:[]))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('');
 function pairForm(p,log){return`<form id="f" class="panel" onsubmit="return false">
   <label>Box</label><select name="loc">${locOpts(p.loc)}</select>
-  <label>Barcode on the box, or bag label</label><div class="row"><input name="ean" value="${esc(p.ean)}" placeholder="Scan or type, then Enter" autocomplete="off"><button type="button" onclick="scan(codeEntered,'Scan the box barcode or bag label')" style="height:44px">${I('camera')}Scan</button></div>
+  <label>Barcode on the box, or bag label</label><div class="row"><input name="ean" value="${esc(p.ean)}" placeholder="Scan or type, then Enter" autocomplete="off"><button type="button" onclick="scan(camLog,'Scan the box barcode or bag label')" style="height:44px">${I('camera')}Scan</button></div>
   <div id="hint"></div>
   <div class="grid2"><div><label>SKU</label><div class="row" style="flex-wrap:nowrap"><input name="sku" value="${esc(p.sku)}" autocomplete="off" placeholder="DD1391-100"><button type="button" style="height:44px" onclick="lookupSku()">${I('search')}Look up</button></div></div><div><label>Model</label><input name="model" value="${esc(p.model)}" list="dl-model" placeholder="Dunk Low Retro"></div></div>
   <label>Size EU</label><div class="chips">${SIZES.map(s=>`<button type="button" class="chip size${s==p.sizeEU?' on':''}" onclick="pickSize('${s}')">${s}</button>`).join('')}</div>
@@ -417,11 +435,12 @@ function wireForm(log){const e=$('#f').elements;e.sizeEU.oninput=markSize;e.img.
     c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);draft.photo=c.toDataURL('image/jpeg',.6);$('#phv').src=draft.photo;$('#phv').hidden=false;URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file)}}
 function logView(q){const box=q.get('loc')||localStorage.getItem('logBox')||'';draft={id:'',photo:null};
   const recent=[...db.pairs].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,8);
-  app.innerHTML=`<div class="head"><div><h1>Log pairs</h1><p class="sub">Pick the box, scan the barcode, tap the size and save. The box stays selected for the next pair</p></div></div>
+  app.innerHTML=`<div class="head"><div><h1>Log pairs</h1><p class="sub">Pick the box and scan. A pair StockX recognises is saved straight away and the camera opens for the next one</p></div></div>
   ${pairForm({loc:box,boxed:true},true)}
+  <label class="check" style="margin:16px 0 0"><input type="checkbox" id="autolog" ${localStorage.getItem('autolog')!=='0'?'checked':''}>Save automatically after a scan</label>
   <div class="row" style="margin-top:16px"><button class="lg primary" onclick="logSave()">Save to box</button>${db.pairs.length?`<button class="lg" onclick="sameAsLast()">${I('undo')}Same model as last</button>`:''}</div>
   <h2>Just logged<span class="meta">${recent.length}</span></h2><div class="list">${recent.map(p=>card(p)).join('')||'<p class="muted">Nothing logged yet</p>'}</div>`;
-  wireForm(true);const pre=q.get('id')||q.get('ean');if(pre)codeEntered(pre);else $('#f').elements.ean.focus()}
+  wireForm(true);$('#autolog').onchange=ev=>localStorage.setItem('autolog',ev.target.checked?'1':'0');const pre=q.get('id')||q.get('ean');if(pre){fromCam=q.get('cam')==='1';codeEntered(pre)}else $('#f').elements.ean.focus()}
 function editView(id,q){const p=P(id);if(!p)return app.innerHTML='<p>Not found</p>';draft={id:'',photo:null};
   app.innerHTML=`<div class="head"><h1>Edit <span class="meta" style="font-size:20px">${p.id}</span></h1></div>${pairForm(p,false)}<div class="row" style="margin-top:16px"><button class="lg primary" onclick="editSave('${p.id}')">Save</button><button class="lg quiet" onclick="go('p=${p.id}')">Cancel</button><span style="flex:1"></span><button class="lg quiet" style="color:var(--neg)" onclick="delPair('${p.id}')">Delete pair</button></div>`;wireForm(false);if(q?.get('lookup'))lookupSku()}
 function pairView(id){const p=P(id);if(!p)return app.innerHTML='<p>Not found</p>';
