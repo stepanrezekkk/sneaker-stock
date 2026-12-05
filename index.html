@@ -384,7 +384,7 @@ function codeEntered(t){t=String(t).trim();if(!t)return;const e=$('#f').elements
   if(tw.length){for(const k of[...COPY,'sizeEU','sizeUS'])e[k].value=tw[0][k]??'';draft.sx=tw[0].sxId||null;markSize();showImg();
     h.innerHTML=`<div class="note">Known barcode: ${name(tw[0])}, EU ${esc(tw[0].sizeEU)}. You already have ${tw.length}, in ${tw.map(x=>bin(x.loc)).join(' ')}. Saving adds one more</div>`;autoSave()}
   else if(kKey()){h.innerHTML='<div class="note">Looking up this barcode on StockX</div>';findByBarcode(t).then(async r=>{if(r){await applyProduct(r.prod,r.v);if(r.v)autoSave()}else{fromCam=false;h.innerHTML='<div class="note">Barcode not found on StockX. Type the SKU</div>';e.sku.focus()}}).catch(err=>{h.innerHTML=`<div class="note">${esc(errText(err))}. Type the SKU</div>`})}
-  else{h.innerHTML='';e.sku.focus()}}
+  else{fromCam=false;h.innerHTML=`<div class="note warn">Read ${esc(t)}, but the StockX lookup is off. Paste your pckt.sh key in <a href="#settings">Settings → StockX lookup</a> and the pair fills in by itself. For now, type the SKU</div>`;e.sku.focus()}}
 function addBox(zid){const zn=Z(zid),n=Math.max(0,...db.locs.filter(l=>l.zone===zid).map(l=>+l.code.slice(zn.prefix.length)||0))+1,code=zn.prefix+String(n).padStart(zn.pad,'0');
   if(L(code))return toast(code+' already exists');db.locs.push({code,zone:zid,label:''});save();toast('Added box '+code);render()}
 function setLabel(c,v){L(c).label=v.trim();save()}
