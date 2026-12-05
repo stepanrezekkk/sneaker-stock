@@ -271,7 +271,8 @@ function scanInto(code){scan(t=>{const r=resolve(t);
   stopScan();go(`log?cam=1&loc=${code}&`+(r.freshId?'id='+r.freshId:'ean='+encodeURIComponent(t)))},`Scanning into ${code}. Pairs already logged move here, new ones open the log form`,true)}
 function scanMove(id){scan(t=>{const r=resolve(t);r.loc?moveTo(id,r.loc):toast('Not a box QR: '+t)},'Scan the QR on the new box')}
 // ---------- StockX lookup (pckt.sh, cached StockX catalog) ----------
-const kKey=()=>localStorage.getItem('kicksKey')||'';
+const APP_KEY='pkt_xwgVPLKS2yeeWZIZcDc0zAhsvmCcWYnA5MyBW4SUwT17GpoK2KICm8VB'; // owner's choice: built in so every device has it; the repo is public, so anyone can read it
+const kKey=()=>localStorage.getItem('kicksKey')||APP_KEY; // a key saved in Settings overrides the built-in one
 const MARKET='DE'; // shortcut: StockX EU prices in EUR for every pair; add a setting if you start selling in another region
 const normSku=s=>String(s||'').toUpperCase().replace(/[\s-]/g,'');
 const splitTitle=x=>{const m=x.model&&x.title.startsWith(x.model);return{model:x.model||x.title,colour:m?x.title.slice(x.model.length).trim():''}};
