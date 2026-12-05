@@ -168,7 +168,7 @@ const ICONS={search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const VERSION='5 Dec, capture v3'; // shown on the scan screen and in Settings, to check a phone has the latest
+const VERSION='5 Dec, SKU scan v4'; // shown on the scan screen and in Settings, to check a phone has the latest
 const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped','Returned'],ACTIVE=['In stock','Listed','Returned'];
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
@@ -237,14 +237,15 @@ const SCAN_FORMATS=()=>{const F=window.Html5QrcodeSupportedFormats||{};return['Q
 // Wide, short scan window: box barcodes are long and thin
 const SCAN_CFG={fps:15,disableFlip:true,aspectRatio:1.7777778,qrbox:(w,h)=>({width:Math.max(200,Math.floor(w*.92)),height:Math.max(120,Math.floor(Math.min(h*.55,w*.5)))})};
 const newScanner=()=>new Html5Qrcode('reader',{verbose:false,formatsToSupport:SCAN_FORMATS(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-async function scan(onCode,msg='',continuous=false){$('#scanmsg').innerHTML=esc(msg)+`<br><span style="font:12px var(--mono);color:#85858b">${VERSION}</span>`;$('#scanbox').hidden=false;$('#scanread').textContent='';$('#scantype').value='';
+let scanMode='barcode',lastScanMode='barcode',skuCb=null;
+async function scan(onCode,msg='',continuous=false,mode='barcode'){scanMode=lastScanMode=mode;$('#scanmsg').innerHTML=esc(msg)+`<br><span style="font:12px var(--mono);color:#85858b">${VERSION}</span>`;$('#scanbox').hidden=false;$('#scanread').textContent='';$('#scantype').value='';
   let last='',lastT=0;
   scanHit=t=>{t=String(t||'').trim();if(!t)return;if(t===last&&Date.now()-lastT<2500)return;last=t;lastT=Date.now();navigator.vibrate?.(60);
     clearTimeout(scanHelpT);$('#scanread').textContent='Read '+t;$('#scantype').value='';if(!continuous)stopScan();onCode(t)};
   clearTimeout(scanHelpT);scanHelpT=setTimeout(()=>{if(scanner&&!$('#scanread').textContent)$('#scanread').textContent='Not reading? Hold the phone 15 to 20 cm from the barcode and tap Capture, or type the number below'},9000);
   try{scanner=newScanner();
-    try{await scanner.start({facingMode:'environment'},{...SCAN_CFG,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},scanHit)}
-    catch(e){try{scanner.clear()}catch{}scanner=newScanner();await scanner.start({facingMode:'environment'},SCAN_CFG,scanHit)}} // some phones refuse the HD request
+    try{await scanner.start({facingMode:'environment'},{...SCAN_CFG,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},t=>scanMode==='sku'||scanHit(t))}
+    catch(e){try{scanner.clear()}catch{}scanner=newScanner();await scanner.start({facingMode:'environment'},SCAN_CFG,t=>scanMode==='sku'||scanHit(t))}} // some phones refuse the HD request
   catch(e){try{scanner?.clear()}catch{}scanner=null;$('#scanread').textContent='The camera did not start ('+(e?.message||e)+'). Allow camera access for this site, or type the number below'}}
 // Photo mode: the phone's own camera takes a sharp still, then we read the barcode from it
 function shrink(file,max){return new Promise(res=>{const img=new Image();img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
@@ -263,10 +264,40 @@ let capturing=false;
 async function freezeRead(){const v=$('#reader video'),out=$('#scanread'),btn=$('#captureBtn');if(!v||!scanner||!v.videoWidth)return out.textContent='The camera is not running. Allow camera access, or type the number below';
   if(capturing)return;capturing=true;btn.textContent='Reading';clearTimeout(scanHelpT);
   try{const file=await grabFrame(v);try{scanner.pause(true)}catch{}out.textContent='Reading the frame';
+    if(scanMode==='sku'){if(!ocrWorker)out.textContent='Loading the text reader, first time only';const r=await readLabel(file);
+      if(r.sku){out.textContent='Read '+r.sku+(r.size?' · EU '+r.size:'');const cb=skuCb;stopScan();cb?.(r)}
+      else{out.textContent='No style code found. Fill the frame with the label, keep it sharp and level, and tap Capture again';try{scanner?.resume()}catch{}}return}
     const t=await decodeFile(file);
     if(t){scanHit?.(t);if(scanner)try{scanner.resume()}catch{}}
     else{out.textContent='No barcode in that frame. Move a little closer, hold still, and tap Capture again';try{scanner?.resume()}catch{}}}
   finally{capturing=false;btn.textContent='Capture'}}
+// ---------- SKU scanning: read the style code (and EU size) printed on the box label ----------
+let ocrWorker=null;
+async function getOcr(){if(ocrWorker)return ocrWorker;
+  if(!window.Tesseract)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>no('Could not load the text reader');document.head.append(sc)});
+  ocrWorker=await Tesseract.createWorker('eng');await ocrWorker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/., '});return ocrWorker}
+// middle band of the frame, upscaled, greyscale with a contrast stretch: labels are small dark text on white
+function prepOcr(file){return new Promise(res=>{const img=new Image();img.onload=()=>{const sw=img.width*.94,sh=img.height*.62,k=Math.min(2.2,2000/sw),c=document.createElement('canvas');
+  c.width=Math.round(sw*k);c.height=Math.round(sh*k);const g=c.getContext('2d');g.drawImage(img,(img.width-sw)/2,(img.height-sh)/2,sw,sh,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
+  const d=g.getImageData(0,0,c.width,c.height),a=d.data;let lo=255,hi=0;for(let i=0;i<a.length;i+=4){const y=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=y;if(y<lo)lo=y;if(y>hi)hi=y}
+  const sc=255/Math.max(40,hi-lo);for(let i=0;i<a.length;i+=4){const y=Math.max(0,Math.min(255,(a[i]-lo)*sc));a[i]=a[i+1]=a[i+2]=y}g.putImageData(d,0,0);res(c)};img.onerror=()=>res(null);img.src=URL.createObjectURL(file)})}
+// Turn OCR text into style-code candidates (best first) and an EU size. OCR mixes up O/0, I/1, S/5, B/8 in the number parts.
+function parseLabel(text){const T=String(text||'').toUpperCase().replace(/[|]/g,'I'),num=x=>x.replace(/O/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2');
+  const out=[],add=v=>{if(v&&!out.includes(v))out.push(v)};
+  for(const m of T.matchAll(/\b([A-Z]{2}|\d{2})([0-9OILSBZ]{4})\s?[-–]\s?([0-9OILSBZ]{3})\b/g))add(m[1]+num(m[2])+'-'+num(m[3])); // Nike / Jordan: DD1391-100, 555088-134
+  for(const m of T.matchAll(/\b([A-Z]{2})([0-9OILSBZ]{4})\s([0-9OILSBZ]{3})\b/g))add(m[1]+num(m[2])+'-'+num(m[3]));
+  for(const m of T.matchAll(/\b([A-Z]{2})([0-9OILSBZ]{4})\b(?!\s?[-–])/g))if(/\d/.test(num(m[2])))add(m[1]+num(m[2])); // adidas: FV4440, GY7924
+  for(const m of T.matchAll(/\b([A-Z])([0-9OILSBZ]{5})\b/g))add(m[1]+num(m[2])); // adidas older: B75806
+  for(const m of T.matchAll(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,10}\b/g))if(!/^(EUR|SIZE|MADE|CHINA|VIETNAM|INDONESIA)/.test(m[0]))add(m[0]); // anything else code-like (New Balance etc.)
+  const sm=T.match(/\bEU[R]?\.?\s*(\d{2})(?:\s*([12])\s*\/\s*3|[.,]\s?(5))?\b/);
+  const size=sm?sm[1]+(sm[2]?' '+sm[2]+'/3':sm[3]?'.5':''):'';
+  const n0=(out[0]||'').replace(/-/g,'');
+  return{sku:out[0]||'',others:out.slice(1).filter(o=>{const n=num(o).replace(/-/g,'');return n!==n0&&!n0.startsWith(n)}).slice(0,3),size,text:T}}
+async function readLabel(file){const w=await getOcr(),c=await prepOcr(file);if(!c)return{sku:'',others:[],size:''};const{data:{text}}=await w.recognize(c);return parseLabel(text)}
+function scanSku(){skuCb=async r=>{const e=$('#f')?.elements;if(!e)return;e.sku.value=r.sku;if(r.size){e.sizeEU.value=r.size;markSize()}
+    fromCam=true;await lookupSku();if(e.model.value&&e.sizeEU.value&&$('#autolog')?.checked)autoSave();else fromCam=false;
+    if(r.others.length)$('#hint').insertAdjacentHTML('beforeend',`<div class="note">Also read: ${r.others.map(o=>`<button type="button" class="sm" onclick="$('#f').elements.sku.value='${esc(o)}';lookupSku()">${esc(o)}</button>`).join(' ')}</div>`)};
+  scan(null,'Point at the style code on the box label, like FV4440 or DD1391-100, and tap Capture. The EU size is read too if it is in view',false,'sku')}
 async function decodeFile(file){
   const h=new Html5Qrcode('reader-file',{verbose:false,formatsToSupport:SCAN_FORMATS(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});let t='';
   for(const size of[1600,2400])try{t=await h.scanFile(await shrink(file,size),false);break}catch{} // phone photos are huge; a smaller copy decodes faster and more reliably
@@ -392,7 +423,7 @@ const camLog=t=>{fromCam=true;codeEntered(t)};
 function autoSave(){const e=$('#f')?.elements,h=$('#hint');if(!e||!$('#autolog')?.checked)return;
   if(!e.loc.value){h.insertAdjacentHTML('beforeend','<div class="note warn">Pick a box above, then tap Save to box</div>');return}
   if(!e.sizeEU.value||!(e.model.value||e.sku.value))return;
-  const again=fromCam;fromCam=false;logSave();if(again)setTimeout(()=>scan(camLog,'Scan the next box barcode. Tap Done when this box is finished'),700)}
+  const again=fromCam;fromCam=false;logSave();if(again)setTimeout(()=>lastScanMode==='sku'?scanSku():scan(camLog,'Scan the next box barcode. Tap Done when this box is finished'),700)}
 function codeEntered(t){t=String(t).trim();if(!t)return;const e=$('#f').elements,r=resolve(t),h=$('#hint');
   if(r.loc){e.loc.value=r.loc;e.ean.value='';localStorage.setItem('logBox',r.loc);h.innerHTML=`<div class="note">Box set to ${bin(r.loc)}</div>`;return}
   if(r.byId){const p=r.byId;e.ean.value='';h.innerHTML=`<div class="note">${p.id} is already logged: ${name(p)}, EU ${esc(p.sizeEU)}, in ${bin(p.loc)} <button type="button" class="sm" onclick="moveTo('${p.id}',$('#f').elements.loc.value)">Move it to this box</button></div>`;return}
@@ -400,7 +431,7 @@ function codeEntered(t){t=String(t).trim();if(!t)return;const e=$('#f').elements
   e.ean.value=t;e.nobox.checked=false;const tw=db.pairs.filter(x=>x.ean&&z(x.ean)===z(t));
   if(tw.length){for(const k of[...COPY,'sizeEU','sizeUS'])e[k].value=tw[0][k]??'';draft.sx=tw[0].sxId||null;markSize();showImg();
     h.innerHTML=`<div class="note">Known barcode: ${name(tw[0])}, EU ${esc(tw[0].sizeEU)}. You already have ${tw.length}, in ${tw.map(x=>bin(x.loc)).join(' ')}. Saving adds one more</div>`;autoSave()}
-  else if(kKey()){h.innerHTML='<div class="note">Looking up this barcode on StockX</div>';findByBarcode(t).then(async r=>{if(r){await applyProduct(r.prod,r.v);if(r.v)autoSave()}else{fromCam=false;h.innerHTML='<div class="note">Barcode not found on StockX. Type the SKU</div>';e.sku.focus()}}).catch(err=>{h.innerHTML=`<div class="note">${esc(errText(err))}. Type the SKU</div>`})}
+  else if(kKey()){h.innerHTML='<div class="note">Looking up this barcode on StockX</div>';findByBarcode(t).then(async r=>{if(r){await applyProduct(r.prod,r.v);if(r.v)autoSave()}else{fromCam=false;h.innerHTML='<div class="note">Barcode not found on StockX. Scan the style code on the label instead <button type="button" class="sm" onclick="scanSku()">Scan SKU</button></div>';e.sku.focus()}}).catch(err=>{h.innerHTML=`<div class="note">${esc(errText(err))}. Type the SKU</div>`})}
   else{fromCam=false;h.innerHTML=`<div class="note warn">Read ${esc(t)}, but the StockX lookup is off. Paste your pckt.sh key in <a href="#settings">Settings → StockX lookup</a> and the pair fills in by itself. For now, type the SKU</div>`;e.sku.focus()}}
 function addBox(zid){const zn=Z(zid),n=Math.max(0,...db.locs.filter(l=>l.zone===zid).map(l=>+l.code.slice(zn.prefix.length)||0))+1,code=zn.prefix+String(n).padStart(zn.pad,'0');
   if(L(code))return toast(code+' already exists');db.locs.push({code,zone:zid,label:''});save();toast('Added box '+code);render()}
@@ -449,7 +480,7 @@ function pairForm(p,log){return`<form id="f" class="panel" onsubmit="return fals
   <label>Box</label><select name="loc">${locOpts(p.loc)}</select>
   <label>Barcode on the box, or bag label</label><div class="row"><input name="ean" value="${esc(p.ean)}" placeholder="Scan or type, then Enter" autocomplete="off"><button type="button" onclick="scan(camLog,'Scan the box barcode or bag label')" style="height:44px">${I('camera')}Scan</button></div>
   <div id="hint"></div>
-  <div class="grid2"><div><label>SKU</label><div class="row" style="flex-wrap:nowrap"><input name="sku" value="${esc(p.sku)}" autocomplete="off" placeholder="DD1391-100"><button type="button" style="height:44px" onclick="lookupSku()">${I('search')}Look up</button></div></div><div><label>Model</label><input name="model" value="${esc(p.model)}" list="dl-model" placeholder="Dunk Low Retro"></div></div>
+  <div class="grid2"><div><label>SKU</label><div class="row" style="flex-wrap:nowrap"><input name="sku" value="${esc(p.sku)}" autocomplete="off" placeholder="DD1391-100"><button type="button" style="height:44px" onclick="lookupSku()">${I('search')}Look up</button><button type="button" style="height:44px" onclick="scanSku()">${I('scan')}Scan SKU</button></div></div><div><label>Model</label><input name="model" value="${esc(p.model)}" list="dl-model" placeholder="Dunk Low Retro"></div></div>
   <label>Size EU</label><div class="chips">${SIZES.map(s=>`<button type="button" class="chip size${s==p.sizeEU?' on':''}" onclick="pickSize('${s}')">${s}</button>`).join('')}</div>
   <input name="sizeEU" value="${esc(p.sizeEU)}" placeholder="Other size" inputmode="decimal" style="max-width:160px;margin-top:8px">
   <div class="row" style="gap:32px"><label class="check"><input type="checkbox" name="nobox" ${p.boxed?'':'checked'}>No box</label><label class="check"><input type="checkbox" name="used" ${p.cond==='Used'?'checked':''}>Used</label></div>
@@ -589,6 +620,8 @@ function selfTest(){const keep=db,fails=[],ok=(c,m)=>c||fails.push(m);db=seed();
   db.pairs[0].listedOn=['StockX','FB/Discord deal'];ok(parseCSV(toCSV(db.pairs))[1][COLS.indexOf('listedOn')]==='StockX|FB/Discord deal','listedOn csv');
   ok(profit([{payout:'150',buy:'100'},{soldPrice:'80',buy:'90'}])==='€40'&&eur(-5)==='−€5'&&money('132.5')==='€132.5','profit uses payout, falls back to price');
   ok(name({brand:'adidas',model:'adidas Yeezy Boost 700 MNVN',colour:'Triple Black'})==='adidas Yeezy Boost 700 MNVN Triple Black'&&name({brand:'Nike',model:'Dunk Low'})==='Nike Dunk Low','no doubled brand');
+  {const a=parseLabel('NIKE DUNK LOW RETRO\nDD1391 - 1OO\nUS 9  UK 8  EUR 42.5'),b=parseLabel('adidas YEEZY 700 MNVN FV444O\nUS 9 UK 8.5 EUR 42 2/3 CM 27');
+   ok(a.sku==='DD1391-100'&&a.size==='42.5','label parse Nike');ok(b.sku==='FV4440'&&b.size==='42 2/3','label parse adidas')}
   ok(Math.abs(euNum('42 2/3')-42.667)<.01&&euNum('42,5')===42.5,'EU size parsing');
   {const pr=trimProduct({id:'x',title:'T',brand:'adidas',model:'M',secondary_title:'Triple Black',sku:'fv4440',image_url:'https://i/a.jpg',variants:[{barcodes:[{identifier:'4062061680849'}],sizes:[{type:'eu',size:'EU 42 2/3'},{type:'us m',size:'US M 9'}],price:[{type:'STANDARD',lowest_ask:242,highest_bid:52}]}]});
    ok(pr.variants[0].eu==='42 2/3'&&pr.variants[0].us==='9'&&pr.variants[0].ask===242&&pr.colour==='Triple Black','StockX product shape');ok(variantFor(pr,'42.5')===pr.variants[0]&&variantFor(pr,'44')===null,'size to price match')}
