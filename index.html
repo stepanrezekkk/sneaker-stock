@@ -95,7 +95,7 @@ button.tile{border:1px dashed var(--line2);background:none;height:auto;justify-c
 .info{font-size:13px;color:var(--fg2);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:500;color:var(--fg2)}.st:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .st-Sold{color:var(--neg)}.st-Packed{color:var(--amber)}.st-Listed{color:var(--blue)}.st-Shipped,.st-Returned{color:var(--mut)}
-.flag{font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:4px;background:var(--amber);color:var(--card)}
+.flag{font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:4px;background:var(--amber);color:var(--card)}.flag.fake{background:var(--neg)}
 .tag{font-size:12px;border:1px solid var(--line2);border-radius:4px;padding:1px 6px;color:var(--fg2)}
 .soldline{font-size:13px;color:var(--fg2);margin-top:6px}.soldline b{font-weight:500;color:var(--fg)}
 .where{display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-decoration:none}.where small{font-size:12px;color:var(--mut)}
@@ -168,7 +168,7 @@ const ICONS={search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const VERSION='5 Dec, SKU scan v4'; // shown on the scan screen and in Settings, to check a phone has the latest
+const VERSION='7 Dec, fake tick'; // shown on the scan screen and in Settings, to check a phone has the latest
 const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped','Returned'],ACTIVE=['In stock','Listed','Returned'];
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
@@ -176,7 +176,7 @@ const CHANNELS=['StockX','Alias','Vinted','FB/Discord deal'];
 const CH_COLOR={'StockX':'#08a05c','Alias':'#7454f7','Vinted':'#007782','FB/Discord deal':'#5865f2','Other':'#737373'};
 const chStyle=c=>`--ch:${CH_COLOR[c]||'#737373'}`;
 const MORE=[['brand','Brand'],['colour','Colourway'],['sizeUS','Size US'],['buy','Purchase price €'],['list','List price €']];
-const COLS=['id','brand','model','colour','sizeEU','sizeUS','sku','ean','boxed','cond','buy','list','listedOn','status','loc','platform','buyer','soldPrice','payout','img','sxAsk','sxBid','notes','soldAt','updatedAt','sxAt'];
+const COLS=['id','brand','model','colour','sizeEU','sizeUS','sku','ean','boxed','cond','fake','buy','list','listedOn','status','loc','platform','buyer','soldPrice','payout','img','sxAsk','sxBid','notes','soldAt','updatedAt','sxAt'];
 const SOLD=['Sold','Packed','Shipped'];
 const COPY=['brand','model','colour','sku','buy','list','img'];
 const SIZES=['36','37.5','38','38.5','39','40','40.5','41','42','42.5','43','44','44.5','45','45.5','46','47','47.5','48.5'];
@@ -218,7 +218,7 @@ const tags=p=>(p.listedOn||[]).map(c=>`<span class="tag ch" style="${chStyle(c)}
 const soldLine=p=>SOLD.includes(p.status)?`<div class="soldline">Sold for <b>${money(p.soldPrice)}</b> · payout <b>${money(p.payout)}</b>${p.buyer?' · '+esc(p.buyer):''}${p.platform?' · '+esc(p.platform):''} · ${day(p.soldAt)}</div>`:'';
 function card(p,noWhere){return`<div class="card">${thumb(p)}
   <div style="min-width:0"><a class="t" href="#p=${p.id}">${name(p)||'Unnamed pair'}</a><div class="size">EU ${esc(p.sizeEU)||'?'} ${p.sizeUS?`<small>US ${esc(p.sizeUS)}</small>`:''}</div>
-  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${tags(p)}${p.sxAsk!==''&&p.sxAsk!=null&&!SOLD.includes(p.status)?`<span>StockX ${money(p.sxAsk)}</span>`:''}</div>${soldLine(p)}</div>
+  <div class="info"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${p.fake?'<span class="flag fake">Fake</span>':''}${tags(p)}${p.sxAsk!==''&&p.sxAsk!=null&&!SOLD.includes(p.status)?`<span>StockX ${money(p.sxAsk)}</span>`:''}</div>${soldLine(p)}</div>
   ${noWhere?'':where(p.loc)}
   <div class="acts">${ACTIVE.includes(p.status)?`<button class="sm primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="sm primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="sm" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}<button class="sm quiet" onclick="go('p=${p.id}')">Details</button></div></div>`}
 function go(h){if(location.hash.slice(1)===h)render();else location.hash=h}
@@ -395,7 +395,7 @@ function confirmSale(id,today){const p=P(id),price=$('#sp').value.trim(),d=$('#s
     soldAt:!d||d===today?Date.now():new Date(d+'T12:00').getTime()});
   const delist=(p.listedOn||[]).filter(c=>c!==p.platform);
   touch(p);save();$('#modal').hidden=true;toast(`Sold. It is in ${p.loc||'no box'}`+(delist.length?`. Take down the ${delist.join(', ')} listing`:''));render()}
-function collect(id){const f=$('#f'),d=Object.fromEntries(new FormData(f));d.boxed=!f.elements.nobox.checked;d.cond=f.elements.used.checked?'Used':'New';delete d.nobox;delete d.used;
+function collect(id){const f=$('#f'),d=Object.fromEntries(new FormData(f));d.boxed=!f.elements.nobox.checked;d.cond=f.elements.used.checked?'Used':'New';d.fake=f.elements.fake.checked;delete d.nobox;delete d.used;
   for(const k in d)if(typeof d[k]==='string')d[k]=d[k].trim();
   if(d.sku)d.sku=d.sku.toUpperCase();
   if(d.img&&!okUrl(d.img)){toast('Image link must start with https://');return null}
@@ -412,7 +412,7 @@ function logSave(){const p=collect('');if(!p)return;localStorage.setItem('logBox
   history.replaceState(null,'','#log');render();$('#f').elements.ean.focus()}
 function editSave(id){const p=collect(id);if(p){toast('Saved');go('p='+id)}}
 function delPair(id){if(confirm('Delete '+id+' permanently?')){db.pairs=db.pairs.filter(p=>p.id!==id);save();go('')}}
-function sameAsLast(){const l=[...db.pairs].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0],e=$('#f').elements;if(!l)return;for(const k of COPY)e[k].value=l[k]??'';e.nobox.checked=!l.boxed;e.used.checked=l.cond==='Used';showImg();e.sizeEU.focus()}
+function sameAsLast(){const l=[...db.pairs].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0],e=$('#f').elements;if(!l)return;for(const k of COPY)e[k].value=l[k]??'';e.nobox.checked=!l.boxed;e.used.checked=l.cond==='Used';e.fake.checked=!!l.fake;showImg();e.sizeEU.focus()}
 function markSize(){const v=$('#f').elements.sizeEU.value;document.querySelectorAll('#f .chip.size').forEach(b=>b.classList.toggle('on',b.textContent===v))}
 function pickSize(s){$('#f').elements.sizeEU.value=s;markSize()}
 function showImg(){const u=okUrl($('#f').elements.img.value.trim()),v=$('#imgv');v.hidden=!u;if(u)v.src=u}
@@ -450,7 +450,7 @@ function blankLabels(n){if(!(n>0&&n<=500))return toast('Choose 1 to 500 labels')
 // A5, one page per box, about 15 pairs per page. Zero page margin hides the browser's own header and footer.
 function printSheets(codes,skipEmpty){
   $('#print').innerHTML=codes.filter(c=>!skipEmpty||here(c).length).map(c=>{const ps=here(c),l=L(c);return`<div class="sheet"><header><div><h1>${c}</h1><p>${esc(Z(l?.zone).name)}${l?.label?' · '+esc(l.label):''} · ${ps.length} pair${ps.length===1?'':'s'} · ${new Date().toLocaleDateString()}</p></div>${qr(base()+'#loc='+c,2)}</header>
-  <table><tr><th style="width:7mm"></th><th>Pair</th><th style="width:14mm">EU</th><th style="width:24mm">SKU</th><th style="width:15mm">Note</th></tr>${ps.map(p=>`<tr><td><span class="sq"></span></td><td>${esc([p.brand&&p.model?.toLowerCase().startsWith(p.brand.toLowerCase())?'':p.brand,p.model].filter(Boolean).join(' '))||esc(p.sku)}${p.colour?`<small>${esc(p.colour)}</small>`:''}</td><td><b>${esc(p.sizeEU)}</b></td><td class="m">${esc(p.sku)}<small>${p.id}</small></td><td>${[p.boxed?'':'No box',p.cond==='Used'?'Used':'',SOLD.includes(p.status)?'SOLD':''].filter(Boolean).join('<br>')}</td></tr>`).join('')}</table></div>`}).join('')||'<p>No boxes with pairs yet</p>';
+  <table><tr><th style="width:7mm"></th><th>Pair</th><th style="width:14mm">EU</th><th style="width:24mm">SKU</th><th style="width:15mm">Note</th></tr>${ps.map(p=>`<tr><td><span class="sq"></span></td><td>${esc([p.brand&&p.model?.toLowerCase().startsWith(p.brand.toLowerCase())?'':p.brand,p.model].filter(Boolean).join(' '))||esc(p.sku)}${p.colour?`<small>${esc(p.colour)}</small>`:''}</td><td><b>${esc(p.sizeEU)}</b></td><td class="m">${esc(p.sku)}<small>${p.id}</small></td><td>${[p.boxed?'':'No box',p.cond==='Used'?'Used':'',p.fake?'FAKE':'',SOLD.includes(p.status)?'SOLD':''].filter(Boolean).join('<br>')}</td></tr>`).join('')}</table></div>`}).join('')||'<p>No boxes with pairs yet</p>';
   const st=document.createElement('style');st.textContent='@page{size:A5 portrait;margin:0}';document.head.append(st);addEventListener('afterprint',()=>st.remove(),{once:true});print()}
 
 // ---------- views ----------
@@ -483,7 +483,7 @@ function pairForm(p,log){return`<form id="f" class="panel" onsubmit="return fals
   <div class="grid2"><div><label>SKU</label><div class="row" style="flex-wrap:nowrap"><input name="sku" value="${esc(p.sku)}" autocomplete="off" placeholder="DD1391-100"><button type="button" style="height:44px" onclick="lookupSku()">${I('search')}Look up</button><button type="button" style="height:44px" onclick="scanSku()">${I('scan')}Scan SKU</button></div></div><div><label>Model</label><input name="model" value="${esc(p.model)}" list="dl-model" placeholder="Dunk Low Retro"></div></div>
   <label>Size EU</label><div class="chips">${SIZES.map(s=>`<button type="button" class="chip size${s==p.sizeEU?' on':''}" onclick="pickSize('${s}')">${s}</button>`).join('')}</div>
   <input name="sizeEU" value="${esc(p.sizeEU)}" placeholder="Other size" inputmode="decimal" style="max-width:160px;margin-top:8px">
-  <div class="row" style="gap:32px"><label class="check"><input type="checkbox" name="nobox" ${p.boxed?'':'checked'}>No box</label><label class="check"><input type="checkbox" name="used" ${p.cond==='Used'?'checked':''}>Used</label></div>
+  <div class="row" style="gap:32px"><label class="check"><input type="checkbox" name="nobox" ${p.boxed?'':'checked'}>No box</label><label class="check"><input type="checkbox" name="used" ${p.cond==='Used'?'checked':''}>Used</label><label class="check"><input type="checkbox" name="fake" ${p.fake?'checked':''}>Fake</label></div>
   <label>Listed on</label><div class="chips" id="lo">${CHANNELS.map(c=>`<button type="button" class="chip ch${(p.listedOn||[]).includes(c)?' on':''}" style="${chStyle(c)}" data-ch="${c}" onclick="this.classList.toggle('on')">${c}</button>`).join('')}</div>
   <label>Image link</label><div class="row"><input name="img" value="${esc(p.img)}" placeholder="https://images.stockx.com/…" autocomplete="off"><button type="button" style="height:44px" onclick="findPhoto($('#f').elements.sku.value||$('#f').elements.model.value)">${I('ext')}Find on StockX</button></div>
   <img id="imgv" alt="" referrerpolicy="no-referrer" style="max-width:200px;margin-top:12px;border-radius:10px;background:#f4f4f5" hidden>
@@ -509,13 +509,13 @@ function editView(id,q){const p=P(id);if(!p)return app.innerHTML='<p>Not found</
 function pairView(id){const p=P(id);if(!p)return app.innerHTML='<p>Not found</p>';
   app.innerHTML=`<div class="pairtop">${thumb(p,'big')}<div><div class="info" style="margin:0 0 8px"><span class="st st-${p.status.split(' ')[0]}">${p.status}</span>${tags(p)}</div>
   <h1>${name(p)||'Unnamed pair'}</h1><div class="size">EU ${esc(p.sizeEU)} ${p.sizeUS?'<small>US '+esc(p.sizeUS)+'</small>':''}</div>
-  <div class="info" style="margin-top:8px"><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${p.ean?`<span class="meta">${esc(p.ean)}</span>`:''}</div>
+  <div class="info" style="margin-top:8px"><span>${esc(p.sku)}</span><span class="meta">${p.id}</span>${p.boxed?'':'<span class="flag">No box</span>'}${p.cond==='Used'?'<span class="flag">Used</span>':''}${p.fake?'<span class="flag fake">Fake</span>':''}${p.ean?`<span class="meta">${esc(p.ean)}</span>`:''}</div>
   <div style="margin-top:24px;display:flex;align-items:center;gap:16px"><div><div class="muted" style="font-size:12px;margin-bottom:6px">${p.loc&&L(p.loc)?Z(L(p.loc).zone).name:'Location'}</div>${p.loc&&L(p.loc)?`<a href="#loc=${p.loc}" style="text-decoration:none">${bin(p.loc,'xl')}</a>`:bin(p.loc,'lg')}</div></div>
   ${isFar(p.loc)?'<div class="note warn">Storage room. Lift the front boxes out to reach it</div>':''}${soldLine(p)}
   ${p.sku?`<div class="soldline" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">${sxLine(p)||'No StockX price yet'}<button class="sm quiet" onclick="refreshPrice('${p.id}')">${I('undo')}Update price</button></div>`:''}
   <div class="row" style="margin-top:24px">${ACTIVE.includes(p.status)?`<button class="lg primary" onclick="sellDialog('${p.id}')">Mark sold</button>`:''}${p.status==='Sold'?`<button class="lg primary" onclick="setStatus('${p.id}','Packed')">Packed</button>`:''}${p.status==='Sold'||p.status==='Packed'?`<button class="lg" onclick="setStatus('${p.id}','Shipped')">Shipped</button>`:''}${!p.model&&p.sku?`<button class="lg" onclick="go('edit=${p.id}?lookup=1')">${I('search')}Fill in from StockX</button>`:''}<button class="lg quiet" onclick="go('edit=${p.id}')">Edit details</button></div></div></div>
   <div class="panel"><label>Listed on</label><div class="chips">${CHANNELS.map(c=>`<button class="chip ch${(p.listedOn||[]).includes(c)?' on':''}" style="${chStyle(c)}" onclick="toggleList('${p.id}','${c}')">${c}</button>`).join('')}</div>
-  <div class="row" style="gap:32px"><label class="check"><input type="checkbox" ${p.boxed?'':'checked'} onchange="setField('${p.id}','boxed',!this.checked)">No box</label><label class="check"><input type="checkbox" ${p.cond==='Used'?'checked':''} onchange="setField('${p.id}','cond',this.checked?'Used':'New')">Used</label></div>
+  <div class="row" style="gap:32px"><label class="check"><input type="checkbox" ${p.boxed?'':'checked'} onchange="setField('${p.id}','boxed',!this.checked)">No box</label><label class="check"><input type="checkbox" ${p.cond==='Used'?'checked':''} onchange="setField('${p.id}','cond',this.checked?'Used':'New')">Used</label><label class="check"><input type="checkbox" ${p.fake?'checked':''} onchange="setField('${p.id}','fake',this.checked)">Fake</label></div>
   <label>Move to box</label><div class="row"><select id="mv">${locOpts(p.loc)}</select><button style="height:44px" onclick="scanMove('${p.id}')">${I('scan')}Scan box QR</button></div>
   <label>Status</label><div class="chips">${STATUSES.map(s=>`<button class="chip${s===p.status?' on':''}" onclick="setStatus('${p.id}','${s}')">${s}</button>`).join('')}</div>
   <div class="info" style="margin-top:20px">${[p.buy&&'Bought for '+money(p.buy),p.list&&'List price '+money(p.list)].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('')}${p.notes?`<span>${esc(p.notes)}</span>`:''}</div>
@@ -528,7 +528,7 @@ function pick(){const ps=pickOrder(),far=[...new Set(ps.filter(p=>p.status==='So
   ${far.length?`<div class="note warn">Storage room boxes to open: ${far.map(c=>bin(c)).join(' ')}</div>`:''}<div class="list">${ps.map(p=>card(p)).join('')||'<p class="muted">Nothing to pick</p>'}</div>`}
 const tot=(ps,k)=>ps.reduce((s,p)=>s+num(p[k]),0);
 const sum=(ps,k)=>eur(tot(ps,k));
-const value=p=>num(p.list)||num(p.sxAsk); // list price, or the StockX lowest ask when no list price is set
+const value=p=>num(p.list)||(p.fake?0:num(p.sxAsk)); // list price, or the StockX lowest ask when no list price is set (never for fakes: StockX prices are for real pairs)
 const payout=p=>num(p.payout||p.soldPrice);
 const profit=ps=>eur(ps.reduce((s,p)=>s+payout(p)-num(p.buy),0));
 function salesView(){const terms=($('#sq')?.value||'').toLowerCase().split(/\s+/).filter(Boolean);
@@ -572,7 +572,7 @@ function download(fn,text,type){const a=document.createElement('a');a.href=URL.c
 function importCSV(file){if(!file)return;file.text().then(s=>{s=s.replace(/^\ufeff/,'');const h0=s.split('\n')[0],d=h0.includes(';')&&!h0.includes(',')?';':','; // Czech Excel saves with ;
   const[h,...rows]=parseCSV(s,d),keys=h.map(x=>COLS.find(c=>c.toLowerCase()===x.trim().toLowerCase()));let n=0,u=0;
   for(const r of rows){if(!r.some(v=>v.trim()))continue;const o={};keys.forEach((k,i)=>{if(k&&r[i]!==undefined)o[k]=r[i].trim()});
-    if('boxed'in o)o.boxed=/^(y|yes|true|1|ano|x)$/i.test(o.boxed);
+    if('boxed'in o)o.boxed=/^(y|yes|true|1|ano|x)$/i.test(o.boxed);if('fake'in o)o.fake=/^(y|yes|true|1|ano|x)$/i.test(o.fake);
     if('listedOn'in o)o.listedOn=o.listedOn.split('|').map(s=>s.trim()).filter(Boolean);
     if('img'in o)o.img=okUrl(o.img);
     if(o.sku)o.sku=o.sku.toUpperCase();
