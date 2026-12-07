@@ -168,7 +168,7 @@ const ICONS={search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const VERSION='7 Dec, pairs on shelves'; // shown on the scan screen and in Settings, to check a phone has the latest
+const VERSION='7 Dec, sheet sync built in'; // shown on the scan screen and in Settings, to check a phone has the latest
 const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped','Returned'],ACTIVE=['In stock','Listed','Returned'];
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
@@ -555,7 +555,7 @@ function settings(){app.innerHTML=`<div class="head"><div><h1>Settings</h1><p cl
   <label>Blank bag labels for pairs without a box</label><div class="row"><input id="nb" type="number" value="40" style="max-width:120px"><button onclick="blankLabels(+$('#nb').value)">${I('printer')}Print</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">StockX lookup</h2><p class="fg2" style="margin:0">Fills in brand, model, colourway and photo from the SKU. Uses a free key from pckt.sh. The free plan covers several hundred lookups a month, and each SKU is looked up only once</p>
   <label>pckt.sh API key</label><div class="row"><input id="kk" type="password" autocomplete="off" value="${esc(kKey())}" placeholder="pkt_…"><button class="primary" style="height:44px" onclick="localStorage.setItem('kicksKey',$('#kk').value.trim());toast('Key saved on this device')">Save key</button></div></div>
-  <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Google Sheets backup</h2><label>Apps Script web app link</label><div class="row"><input id="su" value="${esc(localStorage.getItem('syncUrl')||'')}" placeholder="https://script.google.com/macros/s/…/exec"><button class="primary" style="height:44px" onclick="localStorage.setItem('syncUrl',$('#su').value.trim());pull()">Save and sync</button></div></div>
+  <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Google Sheets backup</h2><label>Apps Script web app link</label><div class="row"><input id="su" value="${esc(syncUrl())}" placeholder="https://script.google.com/macros/s/…/exec"><button class="primary" style="height:44px" onclick="localStorage.setItem('syncUrl',$('#su').value.trim());pull()">Save and sync</button></div></div>
   <div class="panel" style="margin-top:16px"><h2 style="margin-top:20px">Export and import</h2><div class="row"><button onclick="download('sneakers.csv','\\ufeff'+toCSV(db.pairs),'text/csv')">Export CSV</button><button onclick="download('sneakers-backup.json',JSON.stringify(db),'application/json')">Backup JSON</button></div>
   <label>Import CSV</label><input type="file" accept=".csv,text/csv" onchange="importCSV(this.files[0])"><p class="meta" style="margin:8px 0 0;line-height:1.6">Columns: ${COLS.join(', ')}. Rows with an existing id are updated</p>
   <label>Restore JSON backup</label><input type="file" accept=".json" onchange="restore(this.files[0])"></div>`}
@@ -587,7 +587,9 @@ function restore(file){if(!file)return;file.text().then(s=>{let d;try{d=JSON.par
 
 // ---------- Google Sheets sync ----------
 // shortcut: whole-dataset last-writer sync with a conflict check, fine for one person; upgrade to per-record merge if several people edit at once.
-const syncUrl=()=>localStorage.getItem('syncUrl');let syncBase=+localStorage.getItem('syncBase')||0,pushT;
+// shortcut: the built-in link is public in the repo, so anyone who finds it can read or overwrite the stock; move it to Settings only if that matters
+const SYNC_URL='https://script.google.com/macros/s/AKfycbwvafYm7aJIAv9HkpqDoACh-_Sw49vsHGKKsDkmR3Rd5n3Aov1BnhBXTYKmdz82zOo5XQ/exec';
+const syncUrl=()=>localStorage.getItem('syncUrl')||SYNC_URL;let syncBase=+localStorage.getItem('syncBase')||0,pushT;
 const setSync=m=>$('#sync').textContent=m;
 function setBase(v){syncBase=v;localStorage.setItem('syncBase',v)}
 function push(){if(!syncUrl())return;clearTimeout(pushT);pushT=setTimeout(async()=>{if(db.savedAt===syncBase)return;
@@ -597,7 +599,7 @@ function push(){if(!syncUrl())return;clearTimeout(pushT);pushT=setTimeout(async(
 async function pull(){if(!syncUrl())return;try{const remote=await(await fetch(syncUrl())).json();
   if(!remote||remote.savedAt===syncBase){db.savedAt>syncBase?push():setSync('Synced');return}
   const take=()=>{db=remote;db.locs.forEach(l=>l.zone=l.zone||zoneOf(l.code));setBase(remote.savedAt);localStorage.setItem(KEY,JSON.stringify(db));setSync('Loaded from sheet');render()};
-  if(db.savedAt===syncBase)return take();
+  if(db.savedAt===syncBase||!db.pairs.length)return take(); // an empty device just loads the sheet
   if(confirm('The sheet and this device both changed since the last sync.\nOK = load the SHEET version (unsynced changes here are lost).\nCancel = keep THIS DEVICE and overwrite the sheet.'))take();else{setBase(remote.savedAt);push()}}
   catch(e){setSync('Offline or bad sync link')}}
 
