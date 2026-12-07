@@ -168,7 +168,7 @@ const ICONS={search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const VERSION='7 Dec, 166 pairs button'; // shown on the scan screen and in Settings, to check a phone has the latest
+const VERSION='7 Dec, pairs on shelves'; // shown on the scan screen and in Settings, to check a phone has the latest
 const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped','Returned'],ACTIVE=['In stock','Listed','Returned'];
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
@@ -581,7 +581,7 @@ function importCSV(file){if(!file)return;file.text().then(s=>{s=s.replace(/^\ufe
     if('loc'in o){o.loc=o.loc.toUpperCase();if(!CODE.test(o.loc))o.loc='';else if(!L(o.loc))db.locs.push({code:o.loc,zone:zoneOf(o.loc),label:''})}
     o.id=(o.id||'').toUpperCase();const ex=CODE.test(o.id)&&P(o.id);
     if(ex){Object.assign(ex,o);u++}else{if(!CODE.test(o.id))o.id=newId();else bump(o.id);db.pairs.push({status:'In stock',boxed:false,soldAt:'',createdAt:Date.now(),...o});n++}}
-  save();toast(`Imported ${n} new, updated ${u}`);render()})}
+  shelve7();save();toast(`Imported ${n} new, updated ${u}`);render()})}
 function restore(file){if(!file)return;file.text().then(s=>{let d;try{d=JSON.parse(s)}catch{}if(!Array.isArray(d?.pairs)||!Array.isArray(d?.locs))return toast('Not a backup file');
   if(confirm(`Replace current data (${db.pairs.length} pairs) with the backup (${d.pairs.length} pairs)?`)){db=d;db.locs.forEach(l=>l.zone=l.zone||zoneOf(l.code));save();render()}})}
 
@@ -609,6 +609,10 @@ function render(){const{k,v,q}=route();document.querySelectorAll('nav a').forEac
   if(!has7())app.insertAdjacentHTML('afterbegin',`<div class="note" id="imp7">Add the 166 pairs from the 7 Dec photo count to this device? <button class="primary" onclick="imp7()">Add 166 pairs</button></div>`)}
 // pairs from the 7 Dec count carry "photos p0xx" in notes, so a device that has them never gets them twice
 const has7=()=>db.pairs.some(p=>/photos p\d{3}/.test(p.notes||''));
+// 7 Dec pairs came in with no box: spread them over shelves A1-A8 in photo order (photos were taken walking along the shelves)
+function shelve7(){const ps=db.pairs.filter(p=>/photos p\d{3}/.test(p.notes||''));if(!ps.length||ps.some(p=>p.loc))return;
+  const sh=['A1','A2','A3','A4','A5','A6','A7','A8'].filter(L);if(!sh.length)return;
+  const n=p=>+(p.notes.match(/photos p(\d{3})/)||[])[1];ps.map((p,i)=>[n(p),i,p]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).forEach(([,, p],i)=>p.loc=sh[Math.floor(i*sh.length/ps.length)]);save()}
 function imp7(){if(has7())return render();toast('Loading…');fetch('stock-2026-12-07.csv?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.blob():Promise.reject(r.status)).then(importCSV).catch(e=>toast('Could not load the list ('+e+')'))}
 $('nav').innerHTML=NAV.map(([r,h,ic,t])=>`<a href="${h}" data-r="${r}">${I(ic)}<span>${t}</span>${r==='pick'?'<span class="count" id="pc"></span>':''}</a>`).join('');
 $('#isearch').outerHTML=I('search');$('#bscan').innerHTML=I('scan')+'<span>Scan</span>';
@@ -639,6 +643,6 @@ if(location.hash==='#selftest'){const f=selfTest();alert(f.length?'FAILED: '+f.j
 addEventListener('hashchange',()=>{scrollTo(0,0);render()});addEventListener('online',push);
 document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&pull());
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
-navigator.storage?.persist?.();render();pull();
+navigator.storage?.persist?.();shelve7();render();pull();
 </script>
 </body></html>
