@@ -168,7 +168,7 @@ const ICONS={search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>'};
 const I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
-const VERSION='7 Dec, B-grade tick'; // shown on the scan screen and in Settings, to check a phone has the latest
+const VERSION='7 Dec, 166 pairs import'; // shown on the scan screen and in Settings, to check a phone has the latest
 const KEY='sneakers-v1',STATUSES=['In stock','Listed','Sold','Packed','Shipped','Returned'],ACTIVE=['In stock','Listed','Returned'];
 const ZONES=[{id:'shelf',name:'Shelves',prefix:'A',pad:0,color:'#5b7fc7'},{id:'bed',name:'Under the bed',prefix:'UB',pad:0,color:'#6f9a7a'},
   {id:'storage',name:'Storage room',prefix:'K',pad:2,color:'#c98a2e',far:true},{id:'ship',name:'Ready to ship',prefix:'SHIP',pad:0,color:'#8a8a8f'}];
@@ -636,5 +636,8 @@ addEventListener('hashchange',()=>{scrollTo(0,0);render()});addEventListener('on
 document.addEventListener('visibilitychange',()=>document.visibilityState==='visible'&&pull());
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();render();pull();
+// one-time load of the 7 Dec photo count on each device; the flag stops it running twice
+if(!localStorage.getItem('imp-2026-12-07')&&confirm('Add the 166 pairs from the 7 Dec count to this device?'))fetch('stock-2026-12-07.csv',{cache:'no-store'}).then(r=>r.ok?r.blob():Promise.reject()).then(b=>{importCSV(b);localStorage.setItem('imp-2026-12-07','1')}).catch(()=>toast('Could not load the 7 Dec list'));
+else localStorage.setItem('imp-2026-12-07','1');
 </script>
 </body></html>
