@@ -1,7 +1,7 @@
 # Sneaker stock API (for the BlueStacks / Alias agent)
 
 Base URL (same as the app's sync link):
-https://script.google.com/macros/s/AKfycbwvafYm7aJIAv9HkpqDoACh-_Sw49vsHGKKsDkmR3Rd5n3Aov1BnhBXTYKmdz82zOo5XQ/exec
+https://script.google.com/macros/s/AKfycbztKqJRfby8VRVUfgR-lxDbebw81bE3sljVHDro_7uREh6zPFBBHryC2YGzoeI8HGec1w/exec
 
 Google answers with a redirect, so always follow redirects (`curl -L`). All answers are JSON with `ok: true|false`; on false, `error` says why.
 

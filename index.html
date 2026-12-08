@@ -588,7 +588,7 @@ function restore(file){if(!file)return;file.text().then(s=>{let d;try{d=JSON.par
 // ---------- Google Sheets sync ----------
 // shortcut: whole-dataset last-writer sync with a conflict check, fine for one person; upgrade to per-record merge if several people edit at once.
 // shortcut: the built-in link is public in the repo, so anyone who finds it can read or overwrite the stock; move it to Settings only if that matters
-const SYNC_URL='https://script.google.com/macros/s/AKfycbwvafYm7aJIAv9HkpqDoACh-_Sw49vsHGKKsDkmR3Rd5n3Aov1BnhBXTYKmdz82zOo5XQ/exec';
+const SYNC_URL='https://script.google.com/macros/s/AKfycbztKqJRfby8VRVUfgR-lxDbebw81bE3sljVHDro_7uREh6zPFBBHryC2YGzoeI8HGec1w/exec';
 const syncUrl=()=>localStorage.getItem('syncUrl')||SYNC_URL;let syncBase=+localStorage.getItem('syncBase')||0,pushT;
 const setSync=m=>$('#sync').textContent=m;
 function setBase(v){syncBase=v;localStorage.setItem('syncBase',v)}
