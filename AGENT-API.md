@@ -18,7 +18,7 @@ Unsold pairs of one SKU and size:
 ```
 curl -sL "BASE?action=find&sku=DD1391-100&size=42"
 ```
-Each pair has: id, brand, model, colour, sizeEU, sizeUS, sku, status, loc (shelf/box), listedOn, list (list price), sxAsk, sxBid, fake, bgrade, boxed.
+Each pair has: id, brand, model, colour, sizeEU, sizeUS, sku, status, loc (shelf/box), listedOn, list (list price), sxAsk, sxBid, fake, bgrade.
 
 ## Mark a pair as listed (after the agent lists it on Alias)
 

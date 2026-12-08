@@ -80,7 +80,7 @@ function selfTest() {
 // POST {action:'unlisted', sku, size | id, platform:'Alias'}
 // POST {action:'sold',     sku, size | id, platform:'Alias', price, payout?, buyer?}
 const ACTIVE = ['In stock', 'Listed', 'Returned'];
-const SHOW = ['id','brand','model','colour','sizeEU','sizeUS','sku','status','loc','listedOn','list','sxAsk','sxBid','fake','bgrade','boxed'];
+const SHOW = ['id','brand','model','colour','sizeEU','sizeUS','sku','status','loc','listedOn','list','sxAsk','sxBid','fake','bgrade'];
 const slim_ = p => SHOW.reduce((o, k) => (o[k] = p[k] == null ? '' : p[k], o), {});
 const norm_ = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 function size_(s) { // "EU 36 2/3", "US M 9.5", "42,5" -> number
